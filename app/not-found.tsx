@@ -1,16 +1,18 @@
 import Link from "next/link";
-import { Pako } from "@/components/admin/mascot";
+import { MapPinOff } from "lucide-react";
 
-// Page 404 : Pako s'excuse
 export default function NotFound() {
   return (
-    <div className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-canvas p-6 text-center">
-      <Pako className="w-44" />
-      <h1 className="text-3xl font-extrabold tracking-tight">Oups, page introuvable</h1>
-      <p className="text-ink/60">Même Pako ne trouve pas cette page…</p>
-      <Link href="/dashboard" className="inline-flex h-11 items-center rounded-xl bg-brand px-6 text-sm font-bold text-white shadow-md shadow-brand/30 transition hover:bg-brand-dark active:scale-95">
-        Retour au dashboard
-      </Link>
-    </div>
+    <main className="flex min-h-dvh items-center justify-center bg-canvas p-6">
+      <section className="w-full max-w-md rounded-lg border border-line bg-white p-8 text-center shadow-sm">
+        <MapPinOff className="mx-auto size-11 text-brand" strokeWidth={1.6} />
+        <p className="mt-4 text-xs font-medium uppercase tracking-wide text-ink/50">Erreur 404</p>
+        <h1 className="mt-1 text-2xl font-semibold tracking-tight">Page introuvable</h1>
+        <p className="mt-2 text-sm text-ink/60">Cette page n’existe pas ou a été déplacée.</p>
+        <Link href="/dashboard" className="mt-6 inline-flex min-h-11 items-center rounded-md bg-brand px-5 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary-hover">
+          Retour au tableau de bord
+        </Link>
+      </section>
+    </main>
   );
 }

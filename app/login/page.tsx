@@ -3,92 +3,117 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Eye, EyeOff, Loader2, Lock, Mail } from "lucide-react";
-import { Button } from "@/components/admin/button";
+import { Moon, Sun } from "lucide-react";
+import { useTheme } from "next-themes";
 import { Logo } from "@/components/admin/logo";
-import { Pako } from "@/components/admin/mascot";
-import { api } from "@/lib/api";
-import { endpoints } from "@/lib/endpoints";
-import { decodeToken, saveToken } from "@/lib/session";
+import { useHydrated } from "@/hooks/use-hydrated";
 
 export default function LoginPage() {
   const router = useRouter();
+  const mounted = useHydrated();
+  const { resolvedTheme, setTheme } = useTheme();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [show, setShow] = useState(false);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
-
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setError(""); setLoading(true);
     try {
-      const res = await api<Record<string, string>>(endpoints.login, { method: "POST", body: { email, password } });
-      // Le nom du champ du token dépend du backend : on accepte les cas courants
-      const token = res.accessToken ?? res.access_token ?? res.token;
-      const claims = token ? decodeToken(token) : null;
-      if (!token || !claims) throw new Error("Réponse inattendue du serveur (token introuvable).");
-      if (claims.role !== "ADMIN") throw new Error("Ce compte n'est pas administrateur.");
-      saveToken(token);
-      router.replace("/dashboard");
+      const res = await fetch("/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify({ email, password }),
+      });
+      const payload = await res.json().catch(() => ({})) as { message?: string | string[] };
+      if (!res.ok) {
+        throw new Error(Array.isArray(payload.message) ? payload.message.join(", ") : payload.message ?? "Connexion impossible");
+      }
+      const target = new URLSearchParams(window.location.search).get("redirect");
+      router.replace(target?.startsWith("/") ? target : "/dashboard");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Connexion impossible");
       setLoading(false);
     }
   }
 
-  const field = "h-12 w-full rounded-xl border border-line bg-white pl-11 pr-4 text-base outline-none transition focus:border-brand focus:ring-4 focus:ring-brand/15 sm:text-sm";
+  const field = "min-h-11 w-full rounded border border-line bg-surface-subtle py-2 pl-10 pr-3 text-sm text-ink outline-none transition placeholder:text-ink/45 focus:border-brand focus:ring-2 focus:ring-brand/20";
 
   return (
-    <div className="relative grid min-h-dvh overflow-hidden bg-canvas lg:grid-cols-2">
-      {/* Panneau orange avec Pako (ordinateur) */}
-      <aside className="relative hidden items-center justify-center overflow-hidden bg-gradient-to-br from-brand via-[#f57f3a] to-[#ff9a52] p-10 lg:flex">
-        <span className="absolute -left-20 -top-20 size-80 animate-blob rounded-full bg-white/15" />
-        <span className="absolute -bottom-24 right-0 size-96 animate-blob rounded-full bg-white/10 [animation-delay:-7s]" />
-        <div className="relative text-center text-white">
-          <Pako variant="full" className="mx-auto w-full max-w-md" />
-          <h2 className="mt-6 text-3xl font-extrabold tracking-tight">Gère Planoka, simplement.</h2>
-          <p className="mt-2 text-white/90">Utilisateurs, plans, signalements : tout est à portée de main.</p>
+    <div className="flex min-h-dvh flex-col bg-surface-subtle">
+      <header className="flex h-14 shrink-0 items-center justify-between border-b border-line bg-white px-4 sm:px-6">
+        <div className="flex items-center gap-2.5">
+          <Logo size={32} withText={false} />
+          <span className="text-base font-semibold">Planoka</span>
+          <span className="rounded-full bg-primary-container px-2 py-0.5 text-[11px] font-medium text-brand-dark">Admin</span>
         </div>
-      </aside>
+        <button type="button" aria-label="Basculer le thème" onClick={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")}
+          className="flex size-10 items-center justify-center rounded text-ink/70 hover:bg-surface-muted">
+          {mounted && resolvedTheme === "dark" ? <Sun size={19} /> : <Moon size={19} />}
+        </button>
+      </header>
 
-      {/* Formulaire */}
-      <main className="relative flex items-center justify-center p-5 sm:p-8">
-        <span className="pointer-events-none absolute -right-24 -top-24 size-72 animate-blob rounded-full bg-brand/10 lg:hidden" />
-        <div className="relative w-full max-w-sm">
-          {/* Pako en version compacte sur mobile */}
-          <div className="mb-2 flex justify-center lg:hidden"><Pako variant="full" className="w-56" /></div>
-
-          <form onSubmit={submit} className="animate-pop-in space-y-4 rounded-3xl border border-line bg-white p-6 shadow-xl shadow-brand/10 sm:p-8">
-            <Logo size={44} />
+      <main className="flex flex-1 items-center justify-center p-4 sm:p-8">
+        <div className="grid w-full max-w-[920px] grid-cols-1 overflow-hidden rounded-xl border border-line bg-white shadow-sm lg:grid-cols-2">
+          <section aria-label="Formulaire de connexion" className="flex flex-col justify-center gap-6 p-6 sm:p-8 lg:p-10">
             <div>
-              <h1 className="text-2xl font-extrabold tracking-tight">Connexion</h1>
-              <p className="text-sm text-ink/55">Accède à l&apos;espace d&apos;administration</p>
+              <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">Connexion administrateur</h1>
+              <p className="mt-1.5 text-sm leading-5 text-ink/60">Connectez-vous pour gérer la communauté et modérer les bons plans.</p>
             </div>
 
-            <div className="relative">
-              <Mail className="pointer-events-none absolute left-4 top-1/2 size-4 -translate-y-1/2 text-ink/40" />
-              <input className={field} type="email" required autoComplete="username" placeholder="Email"
-                value={email} onChange={(e) => setEmail(e.target.value)} />
-            </div>
-            <div className="relative">
-              <Lock className="pointer-events-none absolute left-4 top-1/2 size-4 -translate-y-1/2 text-ink/40" />
-              <input className={field + " pr-12"} type={show ? "text" : "password"} required minLength={6}
-                autoComplete="current-password" placeholder="Mot de passe"
-                value={password} onChange={(e) => setPassword(e.target.value)} />
-              <button type="button" onClick={() => setShow(!show)} aria-label={show ? "Masquer" : "Afficher"}
-                className="absolute right-3 top-1/2 -translate-y-1/2 rounded-lg p-1.5 text-ink/45 transition hover:bg-brand-soft hover:text-brand">
-                {show ? <EyeOff size={17} /> : <Eye size={17} />}
+            {error && <p role="alert" className="flex items-start gap-2 rounded-md border border-danger/30 bg-danger-container p-3 text-xs text-danger">{error}</p>}
+            <form onSubmit={submit} className="flex flex-col gap-4">
+              <label className="flex flex-col gap-1.5 text-xs font-medium text-ink/75">
+                Adresse e-mail
+                <span className="relative flex items-center">
+                  <Mail className="absolute left-3 text-ink/45" size={17} />
+                  <input className={field} type="email" required autoComplete="username" inputMode="email" placeholder="Adresse e-mail"
+                    value={email} onChange={(e) => setEmail(e.target.value)} />
+                </span>
+              </label>
+              <label className="flex flex-col gap-1.5 text-xs font-medium text-ink/75">
+                Mot de passe
+                <span className="relative flex items-center">
+                  <Lock className="absolute left-3 text-ink/45" size={17} />
+                  <input className={`${field} pr-10`} type={show ? "text" : "password"} required autoComplete="current-password" placeholder="Votre mot de passe"
+                    value={password} onChange={(e) => setPassword(e.target.value)} />
+                  <button type="button" onClick={() => setShow(!show)} aria-label={show ? "Masquer le mot de passe" : "Afficher le mot de passe"}
+                    className="absolute right-2 flex size-8 items-center justify-center rounded text-ink/55 hover:bg-surface-muted">
+                    {show ? <EyeOff size={17} /> : <Eye size={17} />}
+                  </button>
+                </span>
+              </label>
+              <button type="submit" disabled={loading} className="mt-1 inline-flex min-h-11 items-center justify-center gap-2 rounded bg-brand px-4 py-2 text-sm font-medium text-primary-foreground shadow-sm transition-colors hover:bg-primary-hover disabled:opacity-60">
+                {loading && <Loader2 className="animate-spin" size={17} />}
+                {loading ? "Connexion…" : "Se connecter"}
               </button>
+            </form>
+            <div className="flex items-center gap-2 border-t border-line pt-4 text-xs leading-5 text-ink/55">
+              <Lock size={16} className="shrink-0" />
+              <span>Accès strictement réservé aux administrateurs Planoka.</span>
             </div>
+          </section>
 
-            {error && <p role="alert" className="animate-shake rounded-xl bg-red-50 p-3 text-xs font-medium text-red-700">{error}</p>}
-
-            <Button type="submit" size="lg" className="h-12 w-full text-base" disabled={loading}>
-              {loading ? <><Loader2 className="animate-spin" /> Connexion…</> : "Se connecter"}
-            </Button>
-          </form>
+          <aside aria-hidden="true" className="relative hidden flex-col justify-between overflow-hidden border-l border-line bg-primary-container p-8 dark:bg-primary-container/50 lg:flex lg:p-10">
+            <svg viewBox="0 0 400 320" className="h-64 w-full" fill="none">
+              <circle cx="290" cy="80" r="90" fill="var(--primary)" opacity=".2" />
+              <circle cx="130" cy="210" r="110" fill="var(--primary-tint)" opacity=".75" />
+              <rect x="70" y="65" width="230" height="150" rx="14" fill="var(--surface)" stroke="var(--border)" strokeWidth="1.5" />
+              <rect x="92" y="90" width="90" height="10" rx="5" fill="var(--primary)" />
+              <rect x="92" y="112" width="150" height="8" rx="4" fill="var(--surface-muted)" />
+              <path d="M92 182 C125 170, 155 152, 185 154 C215 156, 240 132, 278 122" stroke="var(--primary)" strokeWidth="3" strokeLinecap="round" />
+              <circle cx="278" cy="122" r="5" fill="var(--primary)" />
+            </svg>
+            <div className="relative">
+              <h2 className="text-base font-semibold">Modération &amp; pilotage local</h2>
+              <p className="mt-1.5 max-w-sm text-sm leading-5 text-ink/70">Validez les nouveaux bons plans à Douala, Yaoundé, Bafoussam et Kribi en toute sérénité.</p>
+            </div>
+          </aside>
         </div>
       </main>
+      <footer className="flex h-12 items-center justify-center px-4 text-xs text-ink/50">© 2026 Planoka • Console d’administration</footer>
     </div>
   );
 }

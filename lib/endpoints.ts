@@ -1,24 +1,23 @@
 // ============================================================
-// TOUTES les routes du backend ici. Le préfixe /api est ajouté par lib/api.ts.
-//   ✅ confirmée  = testée sur planoka-api.vercel.app
-//   ⚠️ à vérifier = hypothèse
+// Routes relatives à la racine API; le proxy ajoute /admin aux routes d’administration.
 // ============================================================
 export const endpoints = {
-  // ✅ Connexion admin (champs attendus : email, password)
-  login: "/admin/login",
+  login: "/login",
+  me: "/me",
+  stats: "/stats",
+  dailySessions: "/stats/sessions/daily",
+  geoSessions: "/stats/sessions/geo",
+  activeSessions: "/stats/sessions/active",
+  users: "/users",
+  user: (id: string) => `/users/${encodeURIComponent(id)}`,
+  userRole: (id: string) => `/users/${encodeURIComponent(id)}/role`,
+  plans: "/plans",
+  plan: (id: string) => `/plans/${encodeURIComponent(id)}`,
+  publicPlan: (id: string) => `/public/plans/${encodeURIComponent(id)}`,
+  reports: "/reports",
 
-  // ✅ Existent (réponse 401 sans token)
-  stats: "/admin/stats",
-  users: "/admin/users",
-  user: (id: string) => `/admin/users/${id}`,
-  userRole: (id: string) => `/admin/users/${id}/role`,
-  plans: "/admin/plans",
-  plan: (id: string) => `/admin/plans/${id}`,
-  publicPlans: "/plans",
-  publicPlan: (id: string) => `/plans/${id}`,
-  reports: "/admin/reports",
-  report: (id: string) => `/admin/reports/${id}`,
-
-  // ✅ Lecture des catégories (publique)
   categories: "/categories",
+  upload: "/upload",
+  deleteMedia: "/upload/delete",
+  refreshFeed: "/feed/refresh",
 } as const;

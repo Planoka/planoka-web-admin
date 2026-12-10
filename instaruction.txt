@@ -1,0 +1,97 @@
+You are a senior full-stack engineer and UI engineer. Build the complete, production-quality, fully working "Planoka Admin" web application in Next.js, using the HTML mockups located in the indexed folder as the visual source of truth, and wiring everything to the real backend API described below. Deliver a functional app, not a static copy of the mockups.
+
+═══ 0. CONTEXT ═══
+Planoka is a community platform for local "bons plans" (restaurants, outings, leisure, services). This admin panel lets administrators manage users, moderate plans, handle reports and monitor platform activity. All UI text is in French. The code (variables, files, comments) is in English.
+
+═══ 1. SOURCE MOCKUPS ═══
+- The indexed folder contains HTML mockups generated with Stitch (desktop + mobile, light + dark). Read ALL of them first and list the screens you find before coding.
+- Treat them as the reference for layout, spacing, colors, typography, components and responsive behavior. Reproduce them faithfully, but rebuild them as clean, reusable React components (do NOT paste raw HTML or inline styles blindly).
+- Extract the design tokens (faded-orange primary, orange tints, warm neutrals, semantic colors, radii, shadows, font) into the Tailwind theme / CSS variables, with light and dark values.
+- If a screen is missing from the mockups but needed for a working app (e.g. 404, 403, error, loading), design it in the same visual language.
+- Style: clean, minimal, airy, Medusa-UI-like. Faded orange (#F2A15F range) as accent, white/warm neutrals as base.
+
+═══ 2. TECH STACK ═══
+- Next.js (latest stable, App Router) + TypeScript (strict)
+- Tailwind CSS with CSS variables for theming; shadcn/ui + Radix primitives for accessible components (restyled to match the mockups)
+- next-themes for light / dark / system theme with a toggle
+- TanStack Query for data fetching, caching, mutations, optimistic updates
+- react-hook-form + zod for forms and validation
+- Recharts for charts
+- motion (Framer Motion) for animations
+- sonner for toasts
+- lucide-react for icons
+- date-fns with the French locale for dates
+- ESLint + Prettier configured; the project must pass `tsc --noEmit`, lint and `next build`.
+
+═══ 3. API INTEGRATION ═══
+Base URL comes from env: NEXT_PUBLIC_API_URL (default http://localhost:3000/api/admin). Never hardcode tokens, emails or passwords anywhere in the code. Provide a .env.example.
+
+Authentication: JWT bearer token (admin session, valid ~24h, role ADMIN). Implement a secure flow:
+- Login calls POST /login, then the token is stored in an httpOnly, secure, sameSite cookie set by a Next.js Route Handler (BFF pattern). Create a Next.js proxy route handler (app/api/proxy/[...path]) that forwards requests to the backend and attaches the Authorization: Bearer header from the cookie, so the token is never exposed to client JS and CORS issues are avoided.
+- Next.js middleware protects every route except /login: no valid session → redirect to /login (keep the "redirect after login" target).
+- On any 401 response: clear the session and redirect to /login with a toast "Session expirée". On 403: show the 403 screen.
+- On app load, call GET /me to hydrate the current admin (nom, email, role); if the role is not ADMIN, deny access.
+
+Endpoints (all under the base URL, all except login require the bearer token):
+1. POST /login — body: { email, password } → returns the session token.
+2. GET /me — current admin profile.
+3. GET /users — list all users.
+4. POST /users — create a user, body: { email, nom, role } (role: "USER" | "ADMIN").
+5. GET /users/:id — one user's details.
+6. PATCH /users/:id — update a user. Partial body, examples: { role: "ADMIN" } to assign a role, { role: "USER", ville: "Douala" } to edit info. Send only the changed fields.
+7. DELETE /users/:id — delete a user.
+8. GET /stats — global platform statistics.
+9. GET /stats/sessions/daily — daily sessions time series.
+10. GET /stats/sessions/geo — geographic distribution of sessions.
+11. GET /stats/sessions/active — recently active users.
+12. GET /reports — list of reports (signalements).
+13. GET /plans — list of plans awaiting moderation.
+14. PATCH /plans/:id — moderate a plan (approve / reject). The request body is NOT documented.
+
+IMPORTANT RULES ABOUT UNKNOWN RESPONSES:
+- The documentation gives request shapes but NOT response shapes. Do not invent fields silently.
+- Step 1: create a typed API layer (lib/api/*.ts) with one function per endpoint and zod schemas for responses. Make the schemas tolerant (optional fields, passthrough, normalizers) so the UI never crashes on a missing or renamed field.
+- Step 2: while developing, log the real response shape of each endpoint (dev-only) if the backend is reachable, and adjust the types/mappers accordingly. If the backend is not reachable, build a clearly separated mock adapter (lib/api/mock/*) behind an env flag NEXT_PUBLIC_USE_MOCKS=true that returns realistic French data (Cameroonian names, cities like Douala, Yaoundé, Bafoussam, Kribi), so every screen is fully demonstrable.
+- For PATCH /plans/:id, centralize the body in a single function (e.g. moderatePlan(id, decision, reason?)) with the payload mapping isolated in one place and a TODO comment, so it can be adjusted in 1 minute once the real body is confirmed. Default guess: { statut: "APPROUVE" | "REJETE", motif? }.
+- The API documents no pagination, search or filter parameters. Implement search, filters, sorting and pagination CLIENT-SIDE on the full lists, with a data-access layer that can later switch to server-side without touching the UI.
+- Some screens in the mockups need data/actions that have no documented endpoint (e.g. report resolution actions, user activity tab, notification bell, plan rejection history). Build the UI, but route those through the service layer with a clearly marked "not available on API yet" fallback: disable or hide the action with a tooltip, or derive the data from existing endpoints when possible (e.g. report counts from GET /reports, pending plans count from GET /plans). Never call an endpoint that is not in the list above. At the end, give me the list of these gaps so I can ask the backend team to add the endpoints.
+
+═══ 4. SCREENS & FEATURES (all functional) ═══
+- /login: form (email, password with show/hide), validation, loading + error states, redirect after success.
+- Layout: collapsible sidebar (desktop), icon sidebar (tablet), bottom navigation + slide-in menu (mobile), top bar with breadcrumb, ⌘K command palette (navigate to pages, search users), theme toggle, notification bell (pending reports count), admin avatar menu with logout.
+- /dashboard: KPI cards from GET /stats (with sparklines/trends when data allows), daily sessions chart (GET /stats/sessions/daily, with period selector applied client-side), geographic distribution (GET /stats/sessions/geo), recently active users (GET /stats/sessions/active), recent reports (GET /reports), plans to moderate (GET /plans) with quick approve/reject.
+- /users: table (cards on mobile) with search, role filter, city filter, sorting, pagination, row selection, row actions (view, edit, change role, delete). Create-user modal (POST /users), edit modal/drawer (PATCH /users/:id), role change with confirmation dialog, delete with confirmation dialog (DELETE /users/:id). Use optimistic updates with rollback on error and toast feedback. Prevent an admin from deleting or demoting their own account.
+- /users/[id]: user detail page/drawer (GET /users/:id) with tabs as designed in the mockups; edit and danger zone.
+- /plans: moderation list with status tabs and counts, table/grid toggle, detail drawer with preview, sticky approve / reject actions (reject with optional reason) via PATCH /plans/:id, optimistic update.
+- /reports: list with filters (statut, type, motif), detail drawer, actions per the mockups wired to what the API supports (see rules above).
+- /statistics: analytics page (sessions daily, geo, active users), period selector, CSV export done client-side from loaded data.
+- /settings: admin profile (from /me), appearance (light / dark / system), logout.
+- Global states: skeleton loaders for every list/card/chart, empty states, error states with retry button, 403 and 404 pages, offline / API-unreachable banner.
+
+═══ 5. ANIMATIONS (implement with motion, subtle and fast) ═══
+Respect prefers-reduced-motion everywhere (disable or simplify). Keep durations 150–300ms, easing ease-out / spring with low bounce, animate only transform and opacity for performance. Create a small shared motion config (lib/motion.ts) with reusable variants.
+- Page transitions: fade + 8px upward slide on route change.
+- Lists/tables/cards: staggered fade-in on first load (30–50ms stagger); new/removed rows animate in/out (layout animations).
+- KPI numbers: count-up animation on mount; sparklines and chart lines draw progressively; bars grow from zero.
+- Sidebar collapse/expand: smooth width transition, labels fade; active nav indicator slides between items (shared layoutId).
+- Drawers, modals, bottom sheets, dropdowns, tooltips: scale/fade or slide-in with spring; overlay fades; swipe-down to close on mobile sheets.
+- Buttons and cards: gentle hover lift and press feedback (scale 0.98); icon micro-interactions (bell shake on new report, theme toggle sun/moon morph).
+- Skeletons: soft shimmer; content cross-fades in when data arrives.
+- Toasts: slide + fade. Status badge changes (e.g. approved) with a small color transition and check animation.
+- Theme switch: smooth color transition on background and surfaces.
+- Command palette: scale-in with results fading.
+
+═══ 6. QUALITY REQUIREMENTS ═══
+- Fully responsive (mobile ≥360px, tablet, desktop, wide) and accessible: keyboard navigation, visible focus rings, ARIA labels, color contrast OK in both themes, 44px touch targets on mobile.
+- Light and dark mode pixel-faithful to the mockups on every screen.
+- No hardcoded secrets, no console errors, no unused code, no `any`.
+- Clean architecture suggestion: app/ (routes), components/ui, components/features/{users,plans,reports,stats}, lib/api, lib/motion.ts, hooks/, types/, providers/.
+- Error handling: map API errors to friendly French messages; network failures show retry.
+- Add a README.md: setup, env variables, scripts, architecture, how to switch between real API and mocks, and how to adjust the PATCH /plans body.
+
+═══ 7. WORKING METHOD ═══
+1. Read all mockups, then output a short plan (screens found, component list, data needs per screen, gaps vs API).
+2. Scaffold the project, theme tokens, layout, auth (login, BFF proxy, middleware).
+3. Build the API layer and types, then each screen module by module (dashboard → users → plans → reports → statistics → settings).
+4. Add animations and polish, then test: run `tsc --noEmit`, lint and `next build`, fix everything, and verify each flow (login, create/edit/delete user, role change, plan moderation, theme switch, mobile layout).
+5. Final report: what is done, the list of API gaps/assumptions (especially unknown response shapes and the PATCH /plans body), and how to run the app.                  et la maquettes est dans ce repertoire /home/blerio/maquetteplanokaadmin

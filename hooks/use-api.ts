@@ -7,14 +7,6 @@ import { api, apiRaw, fetcher } from "@/lib/api";
 import { endpoints } from "@/lib/endpoints";
 import type { Category, DashboardStats, Paginated, Plan, Report, User } from "@/types/planoka";
 
-// Construit "?page=1&limit=10&q=..." en ignorant les valeurs vides
-function qs(p: Record<string, string | number | undefined>) {
-  const s = new URLSearchParams();
-  Object.entries(p).forEach(([k, v]) => v !== undefined && v !== "" && s.set(k, String(v)));
-  const t = s.toString();
-  return t ? `?${t}` : "";
-}
-
 type Json = Record<string, unknown>;
 const isObj = (v: unknown): v is Json => typeof v === "object" && v !== null && !Array.isArray(v);
 const num = (v: unknown, d: number) => (typeof v === "number" ? v : d);
@@ -56,6 +48,15 @@ async function pageFetcher<T>(path: string): Promise<Paginated<T>> {
   };
 }
 
+function withQuery(path: string, values: Record<string, string | number | undefined>) {
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries(values)) {
+    if (value !== undefined && value !== "") query.set(key, String(value));
+  }
+  const suffix = query.toString();
+  return suffix ? `${path}?${suffix}` : path;
+}
+
 // ---------- LECTURES ----------
 // Retrouve les 4 compteurs même si le backend les nomme autrement
 // (ex. totalUsers, users.total, plans.active, reports.pending...)
@@ -75,8 +76,12 @@ export function normalizeStats(raw: unknown): Partial<DashboardStats> {
   const f = flatten(raw);
   return {
     totalUsers: find(f, [/^(total)?(users?|utilisateurs?)(count|total)?$/, /(users?|utilisateurs?).*total|total.*(users?|utilisateurs?)/]),
+    totalPlans: find(f, [/^(total)?plans?(count|total)?$/, /plans?.*total|total.*plans?/]),
+    totalReports: find(f, [/^(total)?reports?(count|total)?$/, /reports?.*total|total.*reports?/]),
+    totalBoosts: find(f, [/^(total)?boosts?(count|total)?$/]),
+    totalComments: find(f, [/^(total)?comments?(count|total)?$/]),
     activePlans: find(f, [/(active|actifs?).*plans?|plans?.*(active|actifs?)/]),
-    expiredPlans: find(f, [/(expired|expires?).*plans?|plans?.*(expired|expires?)/]),
+    expiredPlans: find(f, [/(expired|expires?|archived|archives?).*plans?|plans?.*(expired|expires?|archived|archives?)/]),
     pendingReports: find(f, [/(pending|attente).*(reports?|signalements?)|(reports?|signalements?).*(pending|attente)/, /^(reports?|signalements?)(count|total)?$/]),
   };
 }
@@ -84,26 +89,87 @@ export function useStats() {
   const r = useSWR<unknown>(endpoints.stats, fetcher);
   return { ...r, stats: normalizeStats(r.data) };
 }
-export const useUsers = (page = 1, q = "", role = "") =>
-  useSWR(`${endpoints.users}${qs({ page, limit: 10, search: q, role })}`, pageFetcher<User>);
-export const usePlans = (page = 1, q = "", status = "") => {
-  const path = status
-    ? `${endpoints.plans}${qs({ status })}`
-    : `${endpoints.publicPlans}${qs({ page, limit: 10, search: q })}`;
-  return useSWR(path, pageFetcher<Plan>);
-};
+export const useDailySessions = () => useSWR<unknown>(endpoints.dailySessions, fetcher);
+export const useGeoSessions = () => useSWR<unknown>(endpoints.geoSessions, fetcher);
+export const useActiveSessions = () => useSWR<unknown>(endpoints.activeSessions, fetcher);
+export function useUsers(page = 1, q = "", role = "") {
+  return useAllUsers({ page, limit: 10, search: q.trim() || undefined, role: role || undefined });
+}
+export const useAllUsers = (params: {
+  page?: number;
+  limit?: number;
+  role?: string;
+  search?: string;
+  ville?: string;
+} = {}) => useSWR(
+  withQuery(endpoints.users, params),
+  pageFetcher<User>,
+);
+export const useAllPlans = (page = 1, limit = 20, status?: string, search?: string) =>
+  useSWR(withQuery(endpoints.plans, { page, limit, status, search }), pageFetcher<Plan>);
+export const useAdminPlans = (page = 1, status?: string) =>
+  useAllPlans(page, 10, status);
+export function usePlanCounts() {
+  return useSWR("admin-plan-counts", async () => {
+    const statuses = ["PENDING", "ACTIVE", "REJECTED", "ARCHIVED"] as const;
+    const counts = await Promise.all(statuses.map((status) =>
+      pageFetcher<Plan>(withQuery(endpoints.plans, { page: 1, limit: 1, status }))
+    ));
+    return Object.fromEntries(statuses.map((status, index) => [status, counts[index].total])) as Record<typeof statuses[number], number>;
+  });
+}
+export const usePlan = (id: string | null) =>
+  useSWR(id ? endpoints.publicPlan(id) : null, fetcher<Plan>);
+export const usePlans = (page = 1) => useAllPlans(page, 100);
 function asText(...values: unknown[]) {
   return values.find((value): value is string => typeof value === "string" && value.length > 0);
 }
+function normalizeUser(value: unknown): User {
+  const row = isObj(value) && isObj(value.user) ? value.user : value;
+  if (!isObj(row)) throw new Error("Le profil utilisateur renvoyé par l’API est invalide.");
+
+  const id = asText(row.id, row._id, row.userId);
+  const nom = asText(row.nom, row.name, row.fullName);
+  const email = asText(row.email);
+  if (!id || !nom || !email) {
+    throw new Error("Le profil utilisateur renvoyé par l’API est incomplet.");
+  }
+
+  return {
+    id,
+    nom,
+    email,
+    clerkId: asText(row.clerkId, row.clerk_id) ?? null,
+    avatarUrl: asText(row.avatarUrl, row.avatar_url, row.photoUrl) ?? null,
+    role: asText(row.role) ?? "USER",
+    langue: asText(row.langue, row.language) ?? "",
+    theme: asText(row.theme) ?? "",
+    ville: asText(row.ville, row.city) ?? null,
+    createdAt: asText(row.createdAt, row.created_at) ?? "",
+    updatedAt: asText(row.updatedAt, row.updated_at) ?? "",
+    _count: isObj(row._count) ? {
+      plans: num(row._count.plans, 0),
+      boosts: num(row._count.boosts, 0),
+      favorites: num(row._count.favorites, 0),
+      comments: num(row._count.comments, 0),
+      reports: num(row._count.reports, 0),
+      following: num(row._count.following, 0),
+      followers: num(row._count.followers, 0),
+    } : undefined,
+  };
+}
+export const useUser = (id: string | null) =>
+  useSWR(id ? endpoints.user(id) : null, (path: string) => api<unknown>(path).then(normalizeUser));
+
 function normalizeReport(value: unknown): Report {
   const row = isObj(value) ? value : {};
   const plan = isObj(row.plan) ? row.plan : undefined;
   const user = isObj(row.user) ? row.user : undefined;
   const rawStatus = asText(row.statut, row.status, row.state) ?? "INCONNU";
   const status = rawStatus.toLocaleUpperCase("fr");
-  const statut = ["PENDING", "WAITING", "EN ATTENTE"].includes(status) ? "EN_ATTENTE"
-    : ["RESOLVED", "PROCESSED", "DONE", "TREATED"].includes(status) ? "TRAITE"
-    : ["REJECTED", "DECLINED"].includes(status) ? "REJETE"
+  const statut = ["PENDING", "WAITING", "EN ATTENTE"].includes(status) ? "PENDING"
+    : ["RESOLVED", "PROCESSED", "DONE", "TREATED"].includes(status) ? "RESOLVED"
+    : ["REJECTED", "DECLINED", "DISMISSED"].includes(status) ? "DISMISSED"
     : rawStatus;
   return {
     id: asText(row.id, row._id, row.reportId) ?? "unknown",
@@ -146,30 +212,64 @@ export const useCategories = () =>
     });
   });
 
-// Jeux de données de taille réduite dédiés aux analyses.
-// Ils restent paginés côté API, mais demandent suffisamment de lignes pour
-// produire des tendances représentatives sans charger toutes les pages.
-export const useAnalyticsUsers = () =>
-  useSWR(`${endpoints.users}${qs({ page: 1, limit: 100 })}`, pageFetcher<User>);
-export const useAnalyticsPlans = () =>
-  useSWR(`${endpoints.publicPlans}${qs({ page: 1, limit: 100 })}`, pageFetcher<Plan>);
-export const useAnalyticsReports = () =>
-  useSWR(`${endpoints.reports}${qs({ page: 1, limit: 100 })}`, reportsFetcher);
-
 // ---------- ACTIONS ----------
 // Après une action on rafraîchit les listes concernées (cache SWR)
 const refresh = (base: string) => mutate((k) => typeof k === "string" && k.startsWith(base));
 
 export const actions = {
-  createUser: async (data: { email: string; nom: string; password?: string; role?: string; ville?: string; avatarUrl?: string; langue?: string; theme?: string; clerkId?: string }) => {
-    const body = Object.fromEntries(Object.entries(data).filter(([, value]) => value !== ""));
-    await api(endpoints.users, { method: "POST", body });
-    refresh(endpoints.users);
+  uploadMedia: async (file: File) => {
+    const formData = new FormData();
+    formData.append("file", file);
+    return api<{ url: string; publicId: string }>(endpoints.upload, { method: "POST", body: formData });
   },
-  updateUser: async (id: string, data: Partial<User>) => { await api(endpoints.user(id), { method: "PATCH", body: data }); refresh(endpoints.users); },
-  assignRole: async (id: string, role: string) => { await api(endpoints.userRole(id), { method: "PATCH", body: { role } }); refresh(endpoints.users); },
-  deleteUser: async (id: string) => { await api(endpoints.user(id), { method: "DELETE" }); refresh(endpoints.users); },
+  deleteMedia: async (publicIds: string[]) =>
+    api<{ deleted: Array<{ publicId: string; result?: string; error?: string }> }>(
+      endpoints.deleteMedia,
+      { method: "POST", body: { publicIds } },
+    ),
+  createUser: async (data: {
+    email: string;
+    nom: string;
+    role: User["role"];
+    clerkId?: string;
+    password?: string;
+    ville?: string;
+    avatarUrl?: string;
+    langue?: string;
+    theme?: string;
+  }) => {
+    await api(endpoints.users, { method: "POST", body: data });
+    await refresh(endpoints.users);
+  },
+  updateUser: async (id: string, data: {
+    email?: string;
+    nom?: string;
+    role?: User["role"];
+    ville?: string;
+    password?: string;
+    avatarUrl?: string;
+    langue?: string;
+    theme?: string;
+  }) => {
+    await api(endpoints.user(id), { method: "PATCH", body: data });
+    await refresh(endpoints.users);
+    await mutate(endpoints.user(id));
+  },
+  assignRole: async (id: string, role: string) => {
+    await api(endpoints.userRole(id), { method: "PATCH", body: { role } });
+    await refresh(endpoints.users);
+    await mutate(endpoints.user(id));
+  },
+  deleteUser: async (id: string) => {
+    await api(endpoints.user(id), { method: "DELETE" });
+    await refresh(endpoints.users);
+  },
 
-  updatePlan: async (id: string, data: Partial<Plan>) => { await api(endpoints.plan(id), { method: "PATCH", body: data }); refresh(endpoints.plans); refresh(endpoints.publicPlans); },
-  deletePlan: async (id: string) => { await api(endpoints.publicPlan(id), { method: "DELETE" }); refresh(endpoints.publicPlans); refresh(endpoints.reports); },
+  updatePlan: async (id: string, data: { status?: Plan["status"]; isFeatured?: boolean }) => {
+    await api(endpoints.plan(id), { method: "PATCH", body: data });
+    await refresh(endpoints.plans);
+    await mutate("admin-plan-counts");
+    await mutate(endpoints.publicPlan(id));
+  },
+  refreshFeed: async () => api<{ success: boolean; message: string }>(endpoints.refreshFeed, { method: "POST" }),
 };

@@ -1,73 +1,235 @@
 "use client";
-import { useDeferredValue, useState } from "react";
-import { Star } from "lucide-react";
-import { actions, usePlans } from "@/hooks/use-api";
-import { Badge, Card, DataState, PageHeader, Pagination, SearchInput, Table, Td, Th } from "@/components/admin/ui";
+
+import { useState } from "react";
+import { Check, ExternalLink, Grid2X2, List, MapPin, RefreshCw, Star, X } from "lucide-react";
+import { actions, useAdminPlans, usePlan, usePlanCounts } from "@/hooks/use-api";
+import { Badge, Card, DataState, Modal, PageHeader, Pagination, Table, Td, Th } from "@/components/admin/ui";
 import { Button } from "@/components/admin/button";
 import { fmtDate, safe, statusTone } from "@/lib/format";
+import type { Plan } from "@/types/planoka";
+
+type PlanTab = "PENDING" | "ACTIVE" | "REJECTED" | "ARCHIVED" | "TOUS";
+const tabs: { value: PlanTab; label: string }[] = [
+  { value: "PENDING", label: "En attente" },
+  { value: "ACTIVE", label: "Actifs" },
+  { value: "REJECTED", label: "Rejetés" },
+  { value: "ARCHIVED", label: "Archivés" },
+  { value: "TOUS", label: "Tous" },
+];
 
 export default function PlansPage() {
+  const [tab, setTab] = useState<PlanTab>("PENDING");
   const [page, setPage] = useState(1);
-  const [q, setQ] = useState("");
-  const [status, setStatus] = useState("");
-  const dq = useDeferredValue(q);
-  const { data, error, isLoading } = usePlans(page, dq, status);
-  const statusFiltered = Boolean(status);
-  const filteredPlans = (data?.data ?? []).filter((plan) => {
-    if (!statusFiltered) return true;
-    const query = dq.trim().toLocaleLowerCase("fr");
-    return plan.status === status && (!query || `${plan.titre} ${plan.ville} ${plan.user?.nom ?? ""}`.toLocaleLowerCase("fr").includes(query));
-  });
-  const visiblePlans = statusFiltered ? filteredPlans.slice((page - 1) * 10, page * 10) : filteredPlans;
+  const [gridView, setGridView] = useState(false);
+  const [selected, setSelected] = useState<Plan | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
+  const status = tab === "TOUS" ? undefined : tab;
+  const { data, error, isLoading, isValidating, mutate } = useAdminPlans(page, status);
+  const { data: planCounts, mutate: mutateCounts } = usePlanCounts();
+  const { data: planDetails, error: detailError, isLoading: isDetailLoading } = usePlan(selected?.id ?? null);
+  const selectedPlan = planDetails ?? selected;
+  const rows = data?.data ?? [];
+  const counts = {
+    PENDING: planCounts?.PENDING ?? 0,
+    ACTIVE: planCounts?.ACTIVE ?? 0,
+    REJECTED: planCounts?.REJECTED ?? 0,
+    ARCHIVED: planCounts?.ARCHIVED ?? 0,
+    TOUS: Object.values(planCounts ?? {}).reduce((total, count) => total + count, 0),
+  };
+
+  const moderate = (plan: Plan, nextStatus: "PENDING" | "ACTIVE" | "REJECTED" | "ARCHIVED") => safe(async () => {
+    setIsSaving(true);
+    try {
+      await actions.updatePlan(plan.id, { status: nextStatus });
+      await mutate();
+      await mutateCounts();
+      setSelected(null);
+    } finally {
+      setIsSaving(false);
+    }
+  }, undefined, `Statut du plan mis à jour : ${nextStatus}.`);
+
+  const toggleFeatured = (plan: Plan) => safe(async () => {
+    setIsSaving(true);
+    try {
+      await actions.updatePlan(plan.id, { isFeatured: !plan.isFeatured });
+      await mutate();
+      await mutateCounts();
+    } finally {
+      setIsSaving(false);
+    }
+  }, undefined, plan.isFeatured ? "Plan retiré de la sélection." : "Plan mis en avant.");
 
   return (
     <>
-      <PageHeader title="Plans" subtitle="Modérer les plans publiés"
+      <PageHeader
+        title="Modération des plans"
+        subtitle="Vérifiez les nouveaux bons plans soumis par la communauté avant publication."
         action={
-          <div className="flex flex-wrap gap-2">
-            <select value={status} onChange={(e) => { setStatus(e.target.value); setPage(1); }}
-              className="h-10 rounded-xl border border-line bg-white px-2 text-sm">
-              <option value="">Tous les statuts</option>
-              <option value="ACTIF">Actif</option><option value="EXPIRE">Expiré</option>
-              <option value="EN_ATTENTE">En attente</option>
-            </select>
-            <SearchInput value={q} onChange={(v) => { setQ(v); setPage(1); }} placeholder="Rechercher un plan..." />
-          </div>} />
-      <Card>
-        <DataState isLoading={isLoading} error={error} isEmpty={!data?.data.length}>
-          {visiblePlans.length ? (
+          <Button variant="outline" onClick={() => void mutate()} disabled={isValidating}>
+            <RefreshCw className={isValidating ? "animate-spin" : ""} />Actualiser
+          </Button>
+        }
+      />
+
+      <section aria-label="Résumé des plans" className="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-5">
+        {tabs.map(({ value, label }) => (
+          <button key={value} type="button" onClick={() => { setTab(value); setPage(1); }}
+            className={`rounded-lg border p-3 text-left transition-colors ${tab === value ? "border-brand bg-primary-container" : "border-line bg-white hover:bg-surface-subtle"}`}>
+            <span className="block text-xs text-ink/60">{label}</span>
+            <span className="mt-1 block text-xl font-semibold tabular-nums">{counts[value]}</span>
+          </button>
+        ))}
+      </section>
+
+      <Card className="space-y-4">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div role="tablist" aria-label="Filtrer par statut" className="flex gap-2 overflow-x-auto">
+            {tabs.map(({ value, label }) => (
+              <button key={value} role="tab" aria-selected={tab === value} onClick={() => { setTab(value); setPage(1); }}
+                className={`min-h-10 shrink-0 rounded-full px-3.5 text-xs font-medium ${tab === value ? "bg-brand text-primary-foreground" : "border border-line bg-white text-ink/70 hover:bg-surface-muted"}`}>
+                {label}{value !== "TOUS" && <span className="ml-1 tabular-nums">{counts[value]}</span>}
+              </button>
+            ))}
+          </div>
+          <div className="flex justify-end">
+            <Button size="icon" variant="outline" aria-label={gridView ? "Afficher en liste" : "Afficher en grille"} onClick={() => setGridView(!gridView)}>
+              {gridView ? <List /> : <Grid2X2 />}
+            </Button>
+          </div>
+        </div>
+
+        <DataState isLoading={isLoading} error={error} isEmpty={false}>
+          {!rows.length ? <p className="py-10 text-center text-sm text-ink/55">Aucun plan dans cette catégorie.</p> : (
             <>
-              <Table>
-                <thead><tr><Th>Plan</Th><Th>Auteur</Th><Th>Ville</Th><Th>Statut</Th><Th>Boosts</Th><Th>Com.</Th><Th>Créé le</Th><Th /></tr></thead>
-                <tbody>
-                  {visiblePlans.map((p) => (
-                    <tr key={p.id}>
-                      <Td className="max-w-[220px] truncate font-semibold">{p.titre}</Td>
-                      <Td>{p.user?.nom ?? (p.userId ? p.userId.slice(0, 8) : "Utilisateur inconnu")}</Td>
-                      <Td>{p.ville}</Td>
-                      <Td><Badge tone={statusTone(p.status)}>{p.status}</Badge></Td>
-                      <Td>{p.boostsCount}</Td><Td>{p.commentsCount}</Td>
-                      <Td>{fmtDate(p.createdAt)}</Td>
-                      <Td className="text-right">
-                        <div className="flex justify-end gap-2">
-                          <Button size="icon-sm" variant="outline" title="Mettre en avant"
-                            onClick={() => safe(() => actions.updatePlan(p.id, { isFeatured: !p.isFeatured }))}>
-                            <Star size={14} className={p.isFeatured ? "fill-amber-400 text-amber-500" : ""} />
-                          </Button>
-                          <Button size="sm" variant="destructive" onClick={() => safe(() => actions.deletePlan(p.id), `Supprimer « ${p.titre} » ?`)}>Supprimer</Button>
-                        </div>
-                      </Td>
+              <div className={gridView ? "grid gap-3 sm:grid-cols-2 xl:grid-cols-3" : "hidden"}>
+                {rows.map((plan) => (
+                  <PlanCard key={plan.id} plan={plan} onOpen={() => setSelected(plan)} onModerate={moderate} />
+                ))}
+              </div>
+              <div className={gridView ? "hidden" : "hidden md:block"}>
+                <Table>
+                  <thead><tr><Th>Plan</Th><Th>Catégorie</Th><Th>Statut</Th><Th>Sélection</Th><Th>Actions</Th></tr></thead>
+                  <tbody>{rows.map((plan) => (
+                    <tr key={plan.id}>
+                      <Td><button type="button" onClick={() => setSelected(plan)} className="text-left"><span className="block font-medium text-ink">{plan.titre}</span><span className="mt-0.5 block text-xs text-ink/55">{plan.user?.nom ?? "Utilisateur"} • {plan.ville} • {fmtDate(plan.createdAt)}</span></button></Td>
+                      <Td>{plan.categories?.map((category) => category.nomFr).join(", ") || "—"}</Td><Td><Badge tone={statusTone(plan.status)}>{plan.status}</Badge></Td><Td>{plan.isFeatured ? <Badge tone="orange">Mis en avant</Badge> : "—"}</Td>
+                      <Td><div className="flex gap-2">
+                        {plan.status === "PENDING" && <>
+                          <Button size="sm" variant="outline" onClick={() => moderate(plan, "REJECTED")}>Rejeter</Button>
+                          <Button size="sm" onClick={() => moderate(plan, "ACTIVE")}><Check />Approuver</Button>
+                        </>}
+                        {plan.status !== "PENDING" && <Button size="sm" variant="outline" onClick={() => setSelected(plan)}>Détails</Button>}
+                      </div></Td>
                     </tr>
-                  ))}
-                </tbody>
-              </Table>
-              <Pagination page={page} total={statusFiltered ? filteredPlans.length : data?.total ?? 0} limit={statusFiltered ? 10 : data?.limit ?? 10} onChange={setPage} />
+                  ))}</tbody>
+                </Table>
+              </div>
+              {!gridView && (
+                <div className="space-y-3 md:hidden">
+                  {rows.map((plan) => <PlanCard key={plan.id} plan={plan} onOpen={() => setSelected(plan)} onModerate={moderate} />)}
+                </div>
+              )}
+              <Pagination page={page} total={data?.total ?? 0} limit={data?.limit ?? 10} onChange={setPage} />
             </>
-          ) : (
-            <p className="py-8 text-center text-sm text-ink/60">Aucun plan ne correspond à ces filtres.</p>
           )}
         </DataState>
       </Card>
+
+      {selected && selectedPlan && (
+        <Modal title="Fiche détaillée du plan" onClose={() => setSelected(null)} size="xl">
+          <DataState isLoading={isDetailLoading} error={detailError} isEmpty={false}>
+            <div className="space-y-5">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div><h3 className="text-xl font-semibold">{selectedPlan.titre}</h3><p className="mt-1 text-sm text-ink/55">{selectedPlan.user?.nom ?? "Auteur inconnu"} · {selectedPlan.user?.email ?? ""}</p></div>
+                <div className="flex items-center gap-2"><Badge tone={statusTone(selectedPlan.status)}>{selectedPlan.status}</Badge>{selectedPlan.isFeatured && <Badge tone="orange">Mis en avant</Badge>}</div>
+              </div>
+              {Boolean(selectedPlan.images?.length || selectedPlan.videoUrl) && (
+                <div className="grid gap-3 sm:grid-cols-2">
+                  {selectedPlan.images?.filter(Boolean).map((image, index) => (
+                    <a key={`${image}-${index}`} href={image} target="_blank" rel="noreferrer"
+                      aria-label={`Ouvrir la photo ${index + 1} dans un nouvel onglet`}
+                      className="aspect-video rounded-lg border border-line bg-cover bg-center"
+                      style={{ backgroundImage: `url("${image}")` }}>
+                      <span className="sr-only">Photo {index + 1} du plan</span>
+                    </a>
+                  ))}
+                  {selectedPlan.videoUrl && <video src={selectedPlan.videoUrl} controls className="aspect-video w-full rounded-lg bg-black" />}
+                </div>
+              )}
+              <p className="whitespace-pre-wrap text-sm leading-6 text-ink/75">{selectedPlan.description || "Aucune description disponible."}</p>
+              <div className="grid gap-3 rounded-lg border border-line p-4 text-sm sm:grid-cols-2">
+                <Detail label="Catégories" value={selectedPlan.categories?.map((category) => category.nomFr).join(", ") || "—"} />
+                <Detail label="Ville" value={selectedPlan.ville || "—"} />
+                <Detail label="Créé le" value={fmtDate(selectedPlan.createdAt)} />
+                <Detail label="Source du lieu" value={selectedPlan.locationSource || "—"} />
+                <Detail label="Favoris" value={selectedPlan._count?.favorites} />
+                <Detail label="Commentaires" value={selectedPlan._count?.comments ?? selectedPlan.commentsCount} />
+                <Detail label="Boosts" value={selectedPlan._count?.boosts ?? selectedPlan.boostsCount} />
+                <Detail label="Partages" value={selectedPlan.sharesCount} />
+              </div>
+              {selectedPlan.latitude !== null && selectedPlan.longitude !== null && (
+                <a href={`https://www.google.com/maps?q=${selectedPlan.latitude},${selectedPlan.longitude}`} target="_blank" rel="noreferrer"
+                  className="inline-flex items-center gap-2 text-sm font-medium text-brand-dark hover:underline">
+                  <MapPin size={16} />{selectedPlan.latitude}, {selectedPlan.longitude}<ExternalLink size={14} />
+                </a>
+              )}
+              <div className="flex flex-wrap justify-between gap-2 border-t border-line pt-4">
+                <Button variant="outline" onClick={() => toggleFeatured(selectedPlan)} disabled={isSaving}>
+                  <Star size={16} />{selectedPlan.isFeatured ? "Retirer de la sélection" : "Mettre en avant"}
+                </Button>
+                {selectedPlan.status === "PENDING" && <div className="flex gap-2">
+                  <Button variant="destructive" onClick={() => moderate(selectedPlan, "REJECTED")} disabled={isSaving}><X />Rejeter</Button>
+                  <Button onClick={() => moderate(selectedPlan, "ACTIVE")} disabled={isSaving}><Check />Approuver</Button>
+                </div>}
+                {selectedPlan.status === "ACTIVE" && (
+                  <Button variant="outline" onClick={() => moderate(selectedPlan, "ARCHIVED")} disabled={isSaving}>Archiver</Button>
+                )}
+                {selectedPlan.status === "ARCHIVED" && (
+                  <Button onClick={() => moderate(selectedPlan, "ACTIVE")} disabled={isSaving}><Check />Réactiver</Button>
+                )}
+                {selectedPlan.status === "REJECTED" && (
+                  <Button onClick={() => moderate(selectedPlan, "PENDING")} disabled={isSaving}>Remettre en attente</Button>
+                )}
+              </div>
+            </div>
+          </DataState>
+        </Modal>
+      )}
     </>
   );
+}
+
+function PlanCard({ plan, onOpen, onModerate }: {
+  plan: Plan;
+  onOpen: () => void;
+  onModerate: (plan: Plan, status: "ACTIVE" | "REJECTED") => void;
+}) {
+  return (
+    <article className="overflow-hidden rounded-lg border border-line bg-white shadow-sm">
+      <button type="button" className="block min-h-20 w-full bg-surface-muted text-left" onClick={onOpen} aria-label={`Voir le plan ${plan.titre}`}>
+        <div className="flex h-24 items-center justify-center bg-cover bg-center text-ink/35"
+          style={plan.images?.[0] ? { backgroundImage: `url("${plan.images[0]}")` } : undefined}>
+          {!plan.images?.[0] && <MapPin size={22} />}
+        </div>
+      </button>
+      <div className="space-y-3 p-4">
+        <div className="flex items-start justify-between gap-2">
+          <div><h2 className="text-sm font-semibold">{plan.titre}</h2><p className="mt-1 text-xs text-ink/55">{plan.user?.nom ?? "Utilisateur"} • {plan.ville} • {fmtDate(plan.createdAt)}</p></div>
+          <Badge tone={statusTone(plan.status)}>{plan.status}</Badge>
+        </div>
+        <div className="flex gap-2 border-t border-line pt-3">
+          <Button size="sm" className="flex-1" variant="outline" onClick={onOpen}>Voir les détails</Button>
+          {plan.status === "PENDING" && <>
+            <Button size="sm" variant="destructive" onClick={() => onModerate(plan, "REJECTED")}>Rejeter</Button>
+            <Button size="sm" onClick={() => onModerate(plan, "ACTIVE")}><Check />Approuver</Button>
+          </>}
+        </div>
+      </div>
+    </article>
+  );
+}
+
+function Detail({ label, value }: { label: string; value: string | number | undefined }) {
+  return <div><p className="text-xs text-ink/50">{label}</p><p className="mt-1 font-medium">{value ?? "—"}</p></div>;
 }

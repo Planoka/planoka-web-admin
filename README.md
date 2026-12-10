@@ -1,36 +1,50 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Planoka Admin
 
-## Getting Started
+Console d’administration Next.js pour la gestion des utilisateurs, plans, signalements et statistiques Planoka.
 
-First, run the development server:
+## Installation
+
+```bash
+npm install
+npm run dev
+```
+
+Ouvrir `http://localhost:3000`.
+
+## Connexion au backend
+
+Aucune variable d’environnement n’est nécessaire. Les appels d’administration sont proxifiés vers `https://planoka-api.vercel.app/api/admin`. Le JWT est conservé dans le cookie HttpOnly `planoka_admin_session` et transmis au backend côté serveur.
+
+Les routes partagées utilisent aussi la racine `https://planoka-api.vercel.app/api` pour les catégories, les détails publics des plans et l’upload des médias.
+
+## Scripts
 
 ```bash
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm run lint
+npx tsc --noEmit
+npm run build
+npm start
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Architecture
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+- `app/(admin)` : écrans protégés de l’administration.
+- `app/api/auth` : connexion/déconnexion avec cookie HttpOnly.
+- `app/api/proxy/[...path]` : proxy serveur vers les routes admin et les routes API partagées.
+- `proxy.ts` : protection Next.js des routes admin.
+- `lib/api` : adaptateur API et normalisation des réponses.
+- `hooks/use-api.ts` : lectures SWR et actions.
+- `components/admin` : composants transversaux du panneau.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## API
 
-## Learn More
+Les routes sont centralisées dans `lib/endpoints.ts`. La liste des utilisateurs utilise la pagination, le filtre par rôle et la recherche pris en charge par l’API.
 
-To learn more about Next.js, take a look at the following resources:
+La modération utilise `PATCH /api/admin/plans/:id` avec les champs documentés `status` (`PENDING`, `ACTIVE`, `REJECTED` ou `ARCHIVED`) et `isFeatured`. La fiche complète d’un plan est chargée par `GET /api/plans/:id`.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+Les formulaires utilisateurs prennent en charge les champs admin du backend : nom, e-mail, rôle (`USER`, `MODERATOR`, `ADMIN`), ville, langue, thème et mot de passe local. Les mots de passe ne sont ni récupérés ni affichés par l’interface ; ils ne sont envoyés que pour créer ou réinitialiser un compte.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+Les photos de profil sont envoyées en multipart (`file`) à `POST /api/upload`; l’URL renvoyée est ensuite enregistrée sur le compte. La suppression des médias est disponible via `POST /api/upload/delete`.
 
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+L’API actuelle expose la consultation des signalements, mais pas leur résolution ou leur rejet depuis l’administration ; cette section est donc en lecture seule.

@@ -1,111 +1,184 @@
 "use client";
+
 import Link from "next/link";
-import { useEffect, useState } from "react";
-import { ArrowRight, CalendarCheck, CalendarX, ShieldAlert, Users } from "lucide-react";
-import { usePlans, useReports, useStats, useUsers } from "@/hooks/use-api";
-import { Badge, Card, DataState, StatCard, Table, Td, Th } from "@/components/admin/ui";
-import { Pako } from "@/components/admin/mascot";
+import { useMemo } from "react";
+import {
+  ArrowDownRight,
+  ArrowUpRight,
+  CalendarDays,
+  Flag,
+  MapPin,
+  ShieldAlert,
+  Users,
+  Zap,
+} from "lucide-react";
+import {
+  CartesianGrid,
+  Line,
+  LineChart,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
+import { useActiveSessions, useAdminPlans, useDailySessions, useGeoSessions, usePlanCounts, useReports, useStats, useUsers } from "@/hooks/use-api";
+import { Badge, Card, DataState, PageHeader, StatCard, Table, Td, Th } from "@/components/admin/ui";
 import { fmtDate, statusTone } from "@/lib/format";
-import { getClaims } from "@/lib/session";
+import { normalizeActiveSessions, normalizeDailySessions, normalizeGeoSessions } from "@/lib/api/statistics";
+
+const numberFormat = new Intl.NumberFormat("fr-FR");
 
 export default function DashboardPage() {
-  const { stats, data: raw, error: statsError } = useStats();
-  const usersQ = useUsers(1);
-  const plans = usePlans(1);
+  const today = new Intl.DateTimeFormat("fr-FR", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  }).format(new Date());
+  const { stats } = useStats();
+  const users = useUsers(1);
+  const plans = useAdminPlans(1, "PENDING");
+  const planCounts = usePlanCounts();
   const reports = useReports();
+  const daily = useDailySessions();
+  const geo = useGeoSessions();
+  const active = useActiveSessions();
 
-  // Prénom de l'admin connecté (lu dans le token)
-  const [prenom, setPrenom] = useState("");
-  useEffect(() => {
-    const frame = requestAnimationFrame(() => setPrenom(getClaims()?.nom.split(" ")[0] ?? ""));
-    return () => cancelAnimationFrame(frame);
-  }, []);
-
-  // Si la route de stats n'a pas le total d'utilisateurs, on le prend dans la liste des utilisateurs
-  const totalUsers = stats.totalUsers ?? usersQ.data?.total;
-  const pendingReports = reports.data?.data.filter((report) => report.statut === "EN_ATTENTE") ?? [];
-  const pending = stats.pendingReports ?? (reports.data ? pendingReports.length : undefined);
-  const statsUnrecognized = raw !== undefined && Object.values(stats).every((v) => v === undefined);
-
-  const heure = new Date().getHours();
-  const salut = heure < 18 ? "Bonjour" : "Bonsoir";
+  const sessions = useMemo(() => normalizeDailySessions(daily.data), [daily.data]);
+  const cities = useMemo(() => normalizeGeoSessions(geo.data), [geo.data]);
+  const activeUsers = useMemo(() => normalizeActiveSessions(active.data), [active.data]);
+  const pendingPlans = plans.data?.data ?? [];
+  const pendingReports = (reports.data?.data ?? []).filter((report) => report.statut === "PENDING");
+  const sessionsToday = daily.isLoading || daily.error
+    ? undefined
+    : sessions.find((item) => item.date.slice(0, 10) === new Date().toISOString().slice(0, 10))?.sessions ?? 0;
+  const averageSessions = sessions.length
+    ? Math.round(sessions.reduce((total, item) => total + item.sessions, 0) / sessions.length)
+    : undefined;
 
   return (
-    <div className="mx-auto max-w-6xl space-y-5">
-      {/* Bannière d'accueil avec Pako */}
-      <section className="relative animate-fade-up overflow-hidden rounded-3xl bg-gradient-to-br from-brand via-[#f57f3a] to-[#ff9a52] p-6 text-white shadow-lg shadow-brand/25 sm:p-8">
-        <span className="pointer-events-none absolute -right-10 -top-10 size-48 animate-blob rounded-full bg-white/15" />
-        <span className="pointer-events-none absolute -bottom-16 left-1/3 size-40 animate-blob rounded-full bg-white/10 [animation-delay:-6s]" />
-        <div className="relative max-w-[62%] sm:max-w-[70%]">
-          <p className="text-sm font-semibold text-white/85">{salut}{prenom ? `, ${prenom}` : ""} 👋</p>
-          <h1 className="mt-1 text-2xl font-extrabold leading-tight tracking-tight sm:text-4xl">Tout Planoka, en un coup d&apos;œil</h1>
-          <p className="mt-2 text-sm text-white/90">
-            {pending === undefined ? "Voici l'activité de la plateforme."
-              : pending > 0 ? `${pending} signalement${pending > 1 ? "s attendent" : " attend"} ta modération.`
-              : "Aucun signalement en attente : tout est calme ! 🎉"}
-          </p>
-          <Link href="/reports"
-            className="mt-4 inline-flex h-10 items-center gap-2 rounded-xl bg-white px-4 text-sm font-bold text-brand-dark shadow-sm transition hover:-translate-y-0.5 hover:shadow-md active:scale-95">
-            Voir les signalements <ArrowRight size={16} />
-          </Link>
-        </div>
-        <Pako className="absolute -bottom-2 right-2 w-28 sm:right-8 sm:w-44 lg:w-52" />
+    <div className="space-y-6">
+      <PageHeader
+        title="Tableau de bord"
+        subtitle={`${today} • Activité en direct de la communauté Planoka`}
+        action={
+          <div className="flex flex-wrap gap-2">
+            <Link href="/reports" className="inline-flex h-9 items-center gap-2 rounded-md border border-line bg-white px-3 text-xs font-medium transition-colors hover:bg-surface-muted"><Flag size={16} />Voir les signalements</Link>
+            <Link href="/users" className="inline-flex h-9 items-center gap-2 rounded-md bg-brand px-3 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary-hover"><Users size={16} />Gérer les utilisateurs</Link>
+          </div>
+        }
+      />
+
+      <section aria-label="Indicateurs clés" className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
+        <StatCard icon={Users} label="Total utilisateurs" value={stats.totalUsers ?? users.data?.total} />
+        <StatCard icon={Zap} label="Total boosts" value={stats.totalBoosts} />
+        <StatCard icon={CalendarDays} label="Total plans" value={stats.totalPlans ?? Object.values(planCounts.data ?? {}).reduce((sum, count) => sum + count, 0)} />
+        <StatCard icon={ShieldAlert} label="Plans en attente" value={planCounts.data?.PENDING} />
+        <StatCard icon={Flag} label="Signalements" value={stats.totalReports ?? reports.data?.total} />
+        <StatCard icon={Zap} label="Utilisateurs actifs aujourd’hui" value={sessionsToday} />
       </section>
 
-      {/* Les 4 compteurs */}
-      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
-        <StatCard accent icon={Users} label="Utilisateurs" value={totalUsers} delay={0} />
-        <StatCard icon={CalendarCheck} label="Plans actifs" value={stats.activePlans} delay={80} />
-        <StatCard icon={CalendarX} label="Plans expirés" value={stats.expiredPlans} delay={160} />
-        <StatCard icon={ShieldAlert} label="Signalements en attente" value={pending} delay={240} />
-      </div>
-
-      {/* Aide au diagnostic si la route de stats répond avec d'autres noms de champs */}
-      {(statsError || statsUnrecognized) && (
-        <Card className="border-amber-200 bg-amber-50 text-xs text-amber-900">
-          {statsError ? <>Stats indisponibles : {statsError.message}</> : (
-            <>
-              <p className="font-semibold">La route des stats répond, mais je ne reconnais pas ses champs.</p>
-              <details className="mt-1"><summary className="cursor-pointer">Voir la réponse</summary>
-                <pre className="mt-2 overflow-x-auto rounded-lg bg-white p-2">{JSON.stringify(raw, null, 2).slice(0, 800)}</pre>
-              </details>
-            </>
-          )}
-        </Card>
-      )}
-
-      <div className="grid gap-4 lg:grid-cols-2">
+      <section className="grid gap-4 xl:grid-cols-[minmax(0,1.8fr)_minmax(280px,1fr)]">
         <Card>
-          <div className="mb-3 flex items-center justify-between">
-            <p className="font-bold">Derniers plans</p>
-            <Link href="/plans" className="text-xs font-semibold text-brand hover:underline">Tout voir</Link>
+          <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h2 className="text-base font-semibold">Utilisateurs actifs par jour</h2>
+              <p className="mt-1 text-xs text-ink/55">
+                {averageSessions === undefined ? "Activité de la communauté" : `Moyenne de ${numberFormat.format(averageSessions)} utilisateurs actifs / jour sur la période`}
+              </p>
+            </div>
+            <span className="rounded border border-line px-2.5 py-1 text-xs text-ink/55">7 derniers jours</span>
           </div>
-          <DataState isLoading={plans.isLoading} error={plans.error} isEmpty={!plans.data?.data.length}>
+          <DataState isLoading={daily.isLoading} error={daily.error} isEmpty={!sessions.length}>
+            <div className="h-[240px] w-full sm:h-[280px]">
+              <ResponsiveContainer width="100%" height="100%">
+                <LineChart data={sessions} margin={{ top: 8, right: 12, left: -20, bottom: 0 }}>
+                  <CartesianGrid stroke="var(--border)" vertical={false} />
+                  <XAxis dataKey="date" tick={{ fill: "var(--muted-foreground)", fontSize: 11 }} tickLine={false} axisLine={false} minTickGap={24} />
+                  <YAxis tick={{ fill: "var(--muted-foreground)", fontSize: 11 }} tickLine={false} axisLine={false} />
+                  <Tooltip contentStyle={{ background: "var(--surface)", borderColor: "var(--border)", borderRadius: 8, fontSize: 12 }} />
+                  <Line type="monotone" dataKey="sessions" name="Utilisateurs actifs" stroke="var(--brand)" strokeWidth={2.5} dot={false} activeDot={{ r: 4 }} />
+                </LineChart>
+              </ResponsiveContainer>
+            </div>
+          </DataState>
+        </Card>
+
+        <Card>
+          <div className="mb-4">
+            <h2 className="text-base font-semibold">Répartition géographique</h2>
+            <p className="mt-1 text-xs text-ink/55">Utilisateurs par ville</p>
+          </div>
+          <DataState isLoading={geo.isLoading} error={geo.error} isEmpty={!cities.length}>
+            <ul className="space-y-4">
+              {cities.map((city) => {
+                const percent = city.percent ?? Math.round((city.sessions / Math.max(cities.reduce((sum, item) => sum + item.sessions, 0), 1)) * 100);
+                return (
+                  <li key={city.city}>
+                    <div className="mb-1.5 flex items-center justify-between gap-3 text-sm">
+                      <span className="flex items-center gap-2"><MapPin size={15} className="text-ink/45" />{city.city}</span>
+                      <span className="tabular-nums text-ink/60">{percent}%</span>
+                    </div>
+                    <div className="h-1.5 overflow-hidden rounded-full bg-surface-muted">
+                      <div className="h-full rounded-full bg-brand" style={{ width: `${Math.min(percent, 100)}%` }} />
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          </DataState>
+        </Card>
+      </section>
+
+      <section className="grid gap-4 xl:grid-cols-2">
+        <Card>
+          <div className="mb-4 flex items-center justify-between">
+            <div><h2 className="text-base font-semibold">Plans à modérer</h2><p className="mt-1 text-xs text-ink/55">{pendingPlans.length} en attente de validation</p></div>
+            <Link href="/plans" className="text-xs font-medium text-brand-dark hover:underline">Tout voir</Link>
+          </div>
+          <DataState isLoading={plans.isLoading} error={plans.error} isEmpty={!pendingPlans.length}>
             <Table>
-              <thead><tr><Th>Titre</Th><Th>Ville</Th><Th>Statut</Th></tr></thead>
-              <tbody>{plans.data?.data.slice(0, 6).map((p) => (
-                <tr key={p.id}><Td className="font-semibold">{p.titre}</Td><Td>{p.ville}</Td>
-                  <Td><Badge tone={statusTone(p.status)}>{p.status}</Badge></Td></tr>
+              <thead><tr><Th>Plan</Th><Th>Auteur</Th><Th>Ville</Th><Th>Statut</Th></tr></thead>
+              <tbody>{pendingPlans.slice(0, 4).map((plan) => (
+                <tr key={plan.id}><Td className="font-medium">{plan.titre}</Td><Td>{plan.user?.nom ?? "—"}</Td><Td>{plan.ville || "—"}</Td><Td><Badge tone={statusTone(plan.status)}>{plan.status}</Badge></Td></tr>
               ))}</tbody>
             </Table>
           </DataState>
         </Card>
 
         <Card>
-          <div className="mb-3 flex items-center justify-between">
-            <p className="font-bold">Signalements à traiter</p>
-            <Link href="/reports" className="text-xs font-semibold text-brand hover:underline">Tout voir</Link>
+          <div className="mb-4 flex items-center justify-between">
+            <div><h2 className="text-base font-semibold">Signalements récents</h2><p className="mt-1 text-xs text-ink/55">{pendingReports.length} en attente</p></div>
+            <Link href="/reports" className="text-xs font-medium text-brand-dark hover:underline">Tout voir</Link>
           </div>
           <DataState isLoading={reports.isLoading} error={reports.error} isEmpty={!pendingReports.length}>
             <Table>
-              <thead><tr><Th>Plan</Th><Th>Raison</Th><Th>Date</Th></tr></thead>
-              <tbody>              {pendingReports.slice(0, 6).map((r) => (
-                <tr key={r.id}><Td className="font-semibold">{r.plan?.titre ?? (r.planId ? r.planId.slice(0, 8) : "Plan inconnu")}</Td><Td>{r.raison}</Td><Td>{fmtDate(r.createdAt)}</Td></tr>
+              <thead><tr><Th>Cible &amp; motif</Th><Th>Statut</Th><Th>Créé le</Th></tr></thead>
+              <tbody>{pendingReports.slice(0, 4).map((report) => (
+                <tr key={report.id}><Td><p className="font-medium">{report.raison}</p><p className="mt-0.5 text-xs text-ink/55">{report.plan?.titre ?? "Plan"}</p></Td><Td><Badge tone={statusTone(report.statut)}>{report.statut}</Badge></Td><Td>{fmtDate(report.createdAt)}</Td></tr>
               ))}</tbody>
             </Table>
           </DataState>
         </Card>
-      </div>
+      </section>
+
+      <Card>
+        <div className="mb-4 flex items-center justify-between">
+          <div><h2 className="text-base font-semibold">Utilisateurs actifs</h2><p className="mt-1 text-xs text-ink/55">Activité récente sur Planoka</p></div>
+          <ArrowUpRight size={17} className="text-success" />
+        </div>
+        <DataState isLoading={active.isLoading} error={active.error} isEmpty={!activeUsers.length}>
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            {activeUsers.slice(0, 8).map((user, index) => (
+              <div key={`${user.name}-${index}`} className="flex items-center gap-3 rounded-md border border-line p-3">
+                <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary-container text-xs font-semibold text-brand-dark">{user.name.split(" ").map((part) => part[0]).slice(0, 2).join("")}</span>
+                <div className="min-w-0 flex-1"><p className="truncate text-sm font-medium">{user.name}</p><p className="truncate text-xs text-ink/55">Actif au cours des 10 dernières minutes</p></div>
+                <ArrowDownRight size={15} className="text-ink/35" />
+              </div>
+            ))}
+          </div>
+        </DataState>
+      </Card>
     </div>
   );
 }

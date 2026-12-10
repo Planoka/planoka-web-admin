@@ -5,6 +5,7 @@
 // la vraie vérification de la signature se fait toujours côté backend.
 // ============================================================
 export const COOKIE = "planoka_admin_token";
+export const COOKIE_SESSION = "planoka_admin_session";
 
 export interface AdminClaims {
   sub: string; email: string; role: string; nom: string;
@@ -23,27 +24,14 @@ export function decodeToken(token: string): AdminClaims | null {
 }
 
 export function getToken(): string | null {
-  if (typeof document === "undefined") return null;
-  const m = document.cookie.match(new RegExp(`(?:^|; )${COOKIE}=([^;]*)`));
-  return m ? decodeURIComponent(m[1]) : null;
-}
-
-// Enregistre le token ; le cookie expire en même temps que le JWT (claim exp)
-export function saveToken(token: string) {
-  const c = decodeToken(token);
-  const maxAge = c ? Math.max(c.exp - Math.floor(Date.now() / 1000), 0) : 86400;
-  const secure = location.protocol === "https:" ? "; Secure" : "";
-  document.cookie = `${COOKIE}=${encodeURIComponent(token)}; Path=/; Max-Age=${maxAge}; SameSite=Lax${secure}`;
+  return null;
 }
 
 export function clearSession() {
-  document.cookie = `${COOKIE}=; Path=/; Max-Age=0; SameSite=Lax`;
+  void fetch("/api/auth/logout", { method: "POST", credentials: "same-origin" });
 }
 
 // Claims de l'admin connecté, ou null si absent / expiré
 export function getClaims(): AdminClaims | null {
-  const t = getToken();
-  const c = t ? decodeToken(t) : null;
-  if (!c || c.exp * 1000 <= Date.now()) return null;
-  return c;
+  return null;
 }
