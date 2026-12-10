@@ -1,61 +1,134 @@
 "use client";
-import { useState } from "react";
-import { actions, useReports } from "@/hooks/use-api";
-import { Badge, Card, DataState, PageHeader, Pagination, Table, Td, Th } from "@/components/admin/ui";
+
+import { useMemo, useState } from "react";
+import { AlertTriangle, Eye, Filter, RefreshCw } from "lucide-react";
+import { useReports } from "@/hooks/use-api";
+import { Badge, Card, DataState, Modal, PageHeader, Pagination, Table, Td, Th } from "@/components/admin/ui";
 import { Button } from "@/components/admin/button";
-import { fmtDate, safe, statusTone } from "@/lib/format";
+import { fmtDate, statusTone } from "@/lib/format";
+import type { Report } from "@/types/planoka";
+
+const statuses = [
+  { value: "", label: "Tous" },
+  { value: "PENDING", label: "En attente" },
+  { value: "RESOLVED", label: "Résolus" },
+  { value: "DISMISSED", label: "Écartés" },
+] as const;
 
 export default function ReportsPage() {
   const [page, setPage] = useState(1);
-  const [statut, setStatut] = useState("EN_ATTENTE");
-  const { data, error, isLoading } = useReports();
-  const filteredRows = data?.data.filter((report) => !statut || report.statut === statut) ?? [];
-  const rows = filteredRows.slice((page - 1) * 10, page * 10);
+  const [status, setStatus] = useState("");
+  const [reason, setReason] = useState("");
+  const [selected, setSelected] = useState<Report | null>(null);
+  const { data, error, isLoading, isValidating, mutate } = useReports();
+  const reports = useMemo(() => data?.data ?? [], [data?.data]);
+  const counts = {
+    PENDING: reports.filter((report) => report.statut === "PENDING").length,
+    RESOLVED: reports.filter((report) => report.statut === "RESOLVED").length,
+    DISMISSED: reports.filter((report) => report.statut === "DISMISSED").length,
+  };
+  const reasons = Array.from(new Set(reports.map((report) => report.raison).filter(Boolean)));
+  const filtered = useMemo(() => reports.filter((report) =>
+    (!status || report.statut === status) && (!reason || report.raison === reason)), [reports, status, reason]);
+  const rows = filtered.slice((page - 1) * 10, page * 10);
 
   return (
     <>
-      <PageHeader title="Signalements" subtitle="Modération des plans signalés"
+      <PageHeader
+        title="Signalements"
+        subtitle="Consultez et filtrez les signalements de la communauté."
         action={
-          <select value={statut} onChange={(e) => { setStatut(e.target.value); setPage(1); }}
-            className="h-10 rounded-xl border border-line bg-white px-2 text-sm">
-            <option value="">Tous</option><option value="EN_ATTENTE">En attente</option>
-            <option value="TRAITE">Traités</option><option value="REJETE">Rejetés</option>
-          </select>} />
-      <Card>
-        <DataState isLoading={isLoading} error={error} isEmpty={!data?.data.length}>
-          {filteredRows.length ? (
+          <Button variant="outline" onClick={() => void mutate()} disabled={isValidating}>
+            <RefreshCw className={isValidating ? "animate-spin" : ""} />Actualiser
+          </Button>
+        }
+      />
+      <section aria-label="Résumé des signalements" className="mb-5 grid grid-cols-3 gap-3">
+        {statuses.slice(1).map(({ value, label }) => {
+          const count = counts[value as keyof typeof counts];
+          return (
+            <button type="button" key={value} onClick={() => { setStatus(status === value ? "" : value); setPage(1); }}
+              className={`rounded-lg border p-3 text-left transition-colors ${status === value ? "border-brand bg-primary-container" : "border-line bg-white hover:bg-surface-subtle"}`}>
+              <span className="block text-xs text-ink/60">{label}</span><span className="mt-1 block text-xl font-semibold tabular-nums">{count}</span>
+            </button>
+          );
+        })}
+      </section>
+
+      <Card className="space-y-4">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex gap-2 overflow-x-auto">
+            {statuses.map(({ value, label }) => (
+              <button key={value || "all"} type="button" onClick={() => { setStatus(value); setPage(1); }}
+                aria-pressed={status === value}
+                className={`min-h-10 shrink-0 rounded-full px-3 text-xs font-medium ${status === value ? "bg-brand text-primary-foreground" : "border border-line bg-white text-ink/65 hover:bg-surface-muted"}`}>
+                {label}{value && <span className="ml-1 tabular-nums">{counts[value as keyof typeof counts]}</span>}
+              </button>
+            ))}
+          </div>
+          <label className="flex h-10 items-center gap-2 rounded-md border border-line bg-surface-subtle px-3">
+            <Filter size={15} className="text-ink/45" />
+            <select aria-label="Filtrer par motif" value={reason} onChange={(event) => { setReason(event.target.value); setPage(1); }}
+              className="min-w-0 bg-transparent text-sm outline-none">
+              <option value="">Motif : Tous</option>{reasons.map((item) => <option key={item} value={item}>{item}</option>)}
+            </select>
+          </label>
+        </div>
+
+        <DataState isLoading={isLoading} error={error} isEmpty={false}>
+          {!rows.length ? <p className="py-10 text-center text-sm text-ink/55">Aucun signalement pour ces filtres.</p> : (
             <>
-              <Table>
-                <thead><tr><Th>Plan</Th><Th>Signalé par</Th><Th>Raison</Th><Th>Détails</Th><Th>Statut</Th><Th>Date</Th><Th /></tr></thead>
-                <tbody>
-                  {rows.map((r) => (
-                    <tr key={r.id}>
-                      <Td className="font-semibold">{r.plan?.titre ?? (r.planId ? r.planId.slice(0, 8) : "Plan inconnu")}</Td>
-                      <Td>{r.user?.nom ?? (r.userId ? r.userId.slice(0, 8) : "Utilisateur inconnu")}</Td>
-                      <Td>{r.raison}</Td>
-                      <Td className="max-w-[220px] truncate text-ink/60">{r.description ?? "—"}</Td>
-                      <Td><Badge tone={statusTone(r.statut)}>{r.statut}</Badge></Td>
-                      <Td>{fmtDate(r.createdAt)}</Td>
-                      <Td className="text-right">
-                        {r.planId && <Button size="sm" variant="destructive" onClick={() => safe(
-                          () => actions.deletePlan(r.planId),
-                          "Supprimer le plan signalé ?",
-                        )}>Supprimer le plan</Button>}
-                      </Td>
+              <div className="hidden md:block">
+                <Table>
+                  <thead><tr><Th>Cible &amp; motif</Th><Th>Type</Th><Th>Statut</Th><Th>Date</Th><Th /></tr></thead>
+                  <tbody>{rows.map((report) => (
+                    <tr key={report.id}>
+                      <Td><button type="button" className="text-left" onClick={() => setSelected(report)}><span className="block font-medium">{report.raison} • {report.plan?.titre ?? "Plan"}</span><span className="mt-0.5 block text-xs text-ink/55">Par {report.user?.nom ?? "Utilisateur"} • {fmtDate(report.createdAt)}</span></button></Td>
+                      <Td>Plan</Td><Td><Badge tone={statusTone(report.statut)}>{report.statut}</Badge></Td><Td>{fmtDate(report.createdAt)}</Td>
+                      <Td><Button size="sm" variant="outline" onClick={() => setSelected(report)}><Eye />Examiner</Button></Td>
                     </tr>
-                  ))}
-                </tbody>
-              </Table>
-              <Pagination page={page} total={filteredRows.length} limit={10} onChange={setPage} />
+                  ))}</tbody>
+                </Table>
+              </div>
+              <div className="space-y-3 md:hidden">
+                {rows.map((report) => (
+                  <article key={report.id} className="rounded-lg border border-line bg-white p-4 shadow-sm">
+                    <div className="flex items-start justify-between gap-3">
+                      <div><p className="text-sm font-semibold">{report.raison}</p><p className="mt-1 text-xs text-ink/55">{report.plan?.titre ?? "Plan"} · Signalé par {report.user?.nom ?? "Utilisateur"}</p></div>
+                      <Badge tone={statusTone(report.statut)}>{report.statut}</Badge>
+                    </div>
+                    <div className="mt-3 flex items-center justify-between border-t border-line pt-3">
+                      <span className="text-xs text-ink/55">{fmtDate(report.createdAt)}</span>
+                      <Button size="sm" variant="outline" onClick={() => setSelected(report)}><Eye />Examiner</Button>
+                    </div>
+                  </article>
+                ))}
+              </div>
+              <Pagination page={page} total={filtered.length} limit={10} onChange={setPage} />
             </>
-          ) : (
-            <div className="py-8 text-center">
-              <p className="font-semibold text-ink">Aucun signalement {statut === "EN_ATTENTE" ? "en attente" : statut === "TRAITE" ? "traité" : "rejeté"}.</p>
-              <p className="mt-1 text-sm text-ink/55">Choisis « Tous » pour afficher tous les signalements.</p>
-            </div>
           )}
         </DataState>
       </Card>
+
+      {selected && (
+        <Modal title="Détail du signalement" onClose={() => setSelected(null)}>
+          <div className="space-y-4">
+            <div className="flex items-start gap-3 rounded-md bg-warning-container p-3 text-sm text-ink">
+              <AlertTriangle size={18} className="mt-0.5 shrink-0 text-warning" />
+              <div><p className="font-semibold">{selected.raison}</p><p className="mt-1 text-xs text-ink/65">{selected.statut} · {fmtDate(selected.createdAt)}</p></div>
+            </div>
+            <p className="text-sm leading-6 text-ink/75">{selected.description || "Aucun détail fourni."}</p>
+            <div className="rounded-md border border-line p-3">
+              <p className="text-xs text-ink/55">Élément signalé</p>
+              <p className="mt-1 text-sm font-medium">{selected.plan?.titre ?? "Plan"}</p>
+              <p className="mt-1 text-xs text-ink/55">Signalé par {selected.user?.nom ?? "Utilisateur"}</p>
+            </div>
+            <p className="rounded-md border border-line bg-surface-subtle p-3 text-xs text-ink/60">
+              La documentation expose la consultation des signalements, mais pas d’action de modération.
+            </p>
+          </div>
+        </Modal>
+      )}
     </>
   );
 }

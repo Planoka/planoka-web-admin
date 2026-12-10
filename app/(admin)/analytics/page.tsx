@@ -1,258 +1,163 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { CalendarDays, MapPin, ShieldAlert, UserPlus, Users } from "lucide-react";
+import { useMemo } from "react";
+import { Activity, Download, MapPin, Timer, Users } from "lucide-react";
 import {
-  Bar,
-  BarChart,
   CartesianGrid,
-  Cell,
   Line,
   LineChart,
-  Pie,
-  PieChart,
   ResponsiveContainer,
   Tooltip,
   XAxis,
   YAxis,
 } from "recharts";
-import { useAnalyticsPlans, useAnalyticsReports, useAnalyticsUsers, useStats } from "@/hooks/use-api";
-import { Card, DataState, PageHeader, StatCard } from "@/components/admin/ui";
+import { useActiveSessions, useDailySessions, useGeoSessions } from "@/hooks/use-api";
+import { Avatar, Card, DataState, PageHeader, Table, Td, Th } from "@/components/admin/ui";
+import { normalizeActiveSessions, normalizeDailySessions, normalizeGeoSessions } from "@/lib/api/statistics";
 
-const PERIODS = [
-  { value: 7, label: "7 jours" },
-  { value: 30, label: "30 jours" },
-  { value: 90, label: "90 jours" },
-] as const;
-
-const PLAN_COLORS: Record<string, string> = {
-  ACTIF: "#22c55e",
-  EXPIRE: "#94a3b8",
-  EN_ATTENTE: "#f59e0b",
-  SUPPRIME: "#ef4444",
-};
-
-const REPORT_COLORS: Record<string, string> = {
-  EN_ATTENTE: "#f59e0b",
-  TRAITE: "#22c55e",
-  REJETE: "#ef4444",
-};
-
-function toDay(date: string) {
-  const d = new Date(date);
-  if (Number.isNaN(d.getTime())) return null;
-  return new Date(d.getFullYear(), d.getMonth(), d.getDate());
-}
-
-function shortDay(date: Date) {
-  return date.toLocaleDateString("fr-FR", { day: "2-digit", month: "short" });
-}
-
-function dateKey(date: Date) {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
-}
-
-function countByStatus<T extends string>(values: T[]) {
-  return values.reduce<Record<string, number>>((counts, value) => {
-    counts[value] = (counts[value] ?? 0) + 1;
-    return counts;
-  }, {});
-}
+const formatNumber = new Intl.NumberFormat("fr-FR");
 
 export default function AnalyticsPage() {
-  const [period, setPeriod] = useState(30);
-  const users = useAnalyticsUsers();
-  const plans = useAnalyticsPlans();
-  const reports = useAnalyticsReports();
-  const { stats } = useStats();
+  const period = 7;
+  const dailyQuery = useDailySessions();
+  const geoQuery = useGeoSessions();
+  const activeQuery = useActiveSessions();
+  const daily = useMemo(() => normalizeDailySessions(dailyQuery.data), [dailyQuery.data]);
+  const geo = useMemo(() => normalizeGeoSessions(geoQuery.data), [geoQuery.data]);
+  const active = useMemo(() => normalizeActiveSessions(activeQuery.data), [activeQuery.data]);
+  const periodData = useMemo(() => {
+    const earliest = new Date();
+    earliest.setDate(earliest.getDate() - period);
+    return daily.filter((item) => {
+      const date = new Date(item.date);
+      return Number.isNaN(date.getTime()) || date >= earliest;
+    });
+  }, [daily, period]);
+  const sessionTotal = periodData.reduce((total, item) => total + item.sessions, 0);
 
-  const isLoading = users.isLoading || plans.isLoading || reports.isLoading;
-  const error = users.error ?? plans.error ?? reports.error;
-
-  const analytics = useMemo(() => {
-    const start = new Date();
-    start.setHours(0, 0, 0, 0);
-    start.setDate(start.getDate() - (period - 1));
-
-    const trend = [];
-    for (let i = 0; i < period; i++) {
-      const date = new Date(start);
-      date.setDate(start.getDate() + i);
-      const key = dateKey(date);
-      trend.push({ date: shortDay(date), key, users: 0, plans: 0 });
-    }
-
-    const trendByKey = new Map(trend.map((item) => [item.key, item]));
-    for (const user of users.data?.data ?? []) {
-      const date = toDay(user.createdAt);
-      if (!date) continue;
-      const item = trendByKey.get(dateKey(date));
-      if (item) item.users += 1;
-    }
-    for (const plan of plans.data?.data ?? []) {
-      const date = toDay(plan.createdAt);
-      if (!date) continue;
-      const item = trendByKey.get(dateKey(date));
-      if (item) item.plans += 1;
-    }
-
-    const planCounts = countByStatus((plans.data?.data ?? []).map((plan) => plan.status));
-    const planStatus = Object.entries(planCounts).map(([name, value]) => ({
-      name,
-      value,
-      color: PLAN_COLORS[name] ?? "#fb923c",
-    }));
-
-    const reportCounts = countByStatus((reports.data?.data ?? []).map((report) => report.statut));
-    const reportStatus = Object.entries(reportCounts).map(([name, value]) => ({
-      name,
-      value,
-      color: REPORT_COLORS[name] ?? "#fb923c",
-    }));
-
-    const cityCounts = (plans.data?.data ?? []).reduce<Record<string, number>>((counts, plan) => {
-      const city = plan.ville?.trim();
-      if (city) counts[city] = (counts[city] ?? 0) + 1;
-      return counts;
-    }, {});
-    const topCities = Object.entries(cityCounts)
-      .map(([name, value]) => ({ name, value }))
-      .sort((a, b) => b.value - a.value)
-      .slice(0, 6);
-
-    const periodUsers = trend.reduce((sum, item) => sum + item.users, 0);
-    const periodPlans = trend.reduce((sum, item) => sum + item.plans, 0);
-
-    return { trend, planStatus, reportStatus, topCities, periodUsers, periodPlans };
-  }, [period, users.data, plans.data, reports.data]);
+  const exportCsv = () => {
+    const rows = [
+      ["Date", "Utilisateurs actifs"],
+      ...periodData.map((item) => [item.date, String(item.sessions)]),
+    ];
+    const csv = rows.map((row) => row.map((field) => `"${field.replaceAll('"', '""')}"`).join(",")).join("\n");
+    const url = URL.createObjectURL(new Blob(["\uFEFF", csv], { type: "text/csv;charset=utf-8" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `planoka-utilisateurs-actifs-${period}j.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+  };
 
   return (
     <>
       <PageHeader
-        title="Analytics"
-        subtitle="Tendances d’inscription, de publication et activité de modération"
+        title="Statistiques & activité"
+        subtitle="Analyse des utilisateurs actifs, des connexions journalières et de leur répartition géographique."
         action={
-          <select
-            value={period}
-            onChange={(event) => setPeriod(Number(event.target.value))}
-            className="h-10 rounded-xl border border-line bg-white px-3 text-sm font-semibold outline-none focus:border-brand focus:ring-4 focus:ring-brand/15"
-            aria-label="Période d’analyse"
-          >
-            {PERIODS.map((item) => (
-              <option key={item.value} value={item.value}>{item.label}</option>
-            ))}
-          </select>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" onClick={exportCsv} disabled={!periodData.length}
+              className="inline-flex min-h-9 items-center gap-2 rounded-md border border-line bg-white px-3 text-xs font-medium transition-colors hover:bg-surface-muted disabled:opacity-50">
+              <Download size={16} />Exporter CSV
+            </button>
+          </div>
         }
       />
 
-      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
-        <StatCard accent icon={Users} label="Utilisateurs" value={stats.totalUsers ?? users.data?.total} delay={0} />
-        <StatCard icon={UserPlus} label={`Inscriptions / ${period} jours`} value={analytics.periodUsers} delay={80} />
-        <StatCard icon={CalendarDays} label={`Plans publiés / ${period} jours`} value={analytics.periodPlans} delay={160} />
-        <StatCard icon={ShieldAlert} label="Signalements en attente" value={stats.pendingReports} delay={240} />
-      </div>
+      <section aria-label="Indicateurs de sessions" className="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <Metric icon={Activity} label={`Utilisateurs actifs/jour cumulés (${period}j)`} value={sessionTotal} />
+        <Metric icon={Users} label="Utilisateurs actifs (10 min)" value={active.length} />
+        <Metric icon={Timer} label="Durée moyenne" value={undefined} suffix="—" />
+        <Metric icon={Activity} label="Taux de rétention" value={undefined} suffix="—" />
+      </section>
 
-      <DataState isLoading={isLoading} error={error} isEmpty={!users.data && !plans.data && !reports.data}>
-        <div className="mt-5 grid gap-4 xl:grid-cols-[minmax(0,1.7fr)_minmax(280px,1fr)]">
-          <Card>
-            <div className="mb-5">
-              <p className="font-bold">Croissance sur {period} jours</p>
-              <p className="mt-1 text-xs text-ink/50">Inscriptions et plans créés par jour</p>
-            </div>
+      <section className="grid gap-4 xl:grid-cols-[minmax(0,1.65fr)_minmax(300px,1fr)]">
+        <Card>
+          <div className="mb-4">
+            <h2 className="text-base font-semibold">Utilisateurs actifs par jour</h2>
+            <p className="mt-1 text-xs text-ink/55">Période fournie par l’API • {period} derniers jours</p>
+          </div>
+          <DataState isLoading={dailyQuery.isLoading} error={dailyQuery.error} isEmpty={!periodData.length}>
             <div className="h-[280px] w-full">
               <ResponsiveContainer width="100%" height="100%">
-                <LineChart data={analytics.trend} margin={{ top: 5, right: 12, left: -20, bottom: 0 }}>
-                  <CartesianGrid stroke="#f3e5d8" vertical={false} />
-                  <XAxis dataKey="date" tick={{ fill: "#8a745f", fontSize: 11 }} tickLine={false} axisLine={false} minTickGap={20} />
-                  <YAxis allowDecimals={false} tick={{ fill: "#8a745f", fontSize: 11 }} tickLine={false} axisLine={false} />
-                  <Tooltip
-                    contentStyle={{ borderRadius: 12, border: "1px solid #f3e5d8", fontSize: 12 }}
-                    labelStyle={{ fontWeight: 700, color: "#2a1b12" }}
-                  />
-                  <Line type="monotone" dataKey="users" name="Inscriptions" stroke="#f26b1d" strokeWidth={3} dot={false} activeDot={{ r: 5 }} />
-                  <Line type="monotone" dataKey="plans" name="Plans" stroke="#2563eb" strokeWidth={2.5} dot={false} activeDot={{ r: 5 }} />
+                <LineChart data={periodData} margin={{ top: 8, right: 12, left: -20, bottom: 0 }}>
+                  <CartesianGrid stroke="var(--border)" vertical={false} />
+                  <XAxis dataKey="date" tick={{ fill: "var(--muted-foreground)", fontSize: 11 }} tickLine={false} axisLine={false} minTickGap={25} />
+                  <YAxis tick={{ fill: "var(--muted-foreground)", fontSize: 11 }} tickLine={false} axisLine={false} />
+                  <Tooltip contentStyle={{ background: "var(--surface)", borderColor: "var(--border)", borderRadius: 8, fontSize: 12 }} />
+                  <Line type="monotone" dataKey="sessions" name="Utilisateurs actifs" stroke="var(--brand)" strokeWidth={2.5} dot={false} activeDot={{ r: 4 }} />
                 </LineChart>
               </ResponsiveContainer>
             </div>
-          </Card>
+          </DataState>
+        </Card>
 
-          <Card>
-            <div className="mb-3">
-              <p className="font-bold">Répartition des plans</p>
-              <p className="mt-1 text-xs text-ink/50">Statut des plans chargés</p>
-            </div>
-            <div className="h-[225px]">
-              <ResponsiveContainer width="100%" height="100%">
-                <PieChart>
-                  <Pie data={analytics.planStatus} dataKey="value" nameKey="name" innerRadius={58} outerRadius={82} paddingAngle={3}>
-                    {analytics.planStatus.map((item) => <Cell key={item.name} fill={item.color} />)}
-                  </Pie>
-                  <Tooltip contentStyle={{ borderRadius: 12, border: "1px solid #f3e5d8", fontSize: 12 }} />
-                </PieChart>
-              </ResponsiveContainer>
-            </div>
-            <div className="grid grid-cols-2 gap-2">
-              {analytics.planStatus.map((item) => (
-                <div key={item.name} className="flex items-center gap-2 text-xs text-ink/65">
-                  <span className="size-2.5 rounded-full" style={{ background: item.color }} />
-                  <span className="truncate">{item.name}</span>
-                  <strong className="ml-auto text-ink">{item.value}</strong>
-                </div>
-              ))}
-            </div>
-          </Card>
+        <Card>
+          <div className="mb-4">
+            <h2 className="text-base font-semibold">Répartition géographique</h2>
+            <p className="mt-1 text-xs text-ink/55">Utilisateurs par ville (classement global)</p>
+          </div>
+          <DataState isLoading={geoQuery.isLoading} error={geoQuery.error} isEmpty={!geo.length}>
+            <ul className="space-y-4">
+              {geo.map((city) => {
+                const percent = city.percent ?? Math.round((city.sessions / Math.max(geo.reduce((sum, item) => sum + item.sessions, 0), 1)) * 100);
+                return (
+                  <li key={city.city}>
+                    <div className="mb-1.5 flex items-center justify-between gap-3 text-sm">
+                      <span className="flex items-center gap-2"><MapPin size={15} className="text-ink/45" />{city.city}</span>
+                      <span className="text-xs tabular-nums text-ink/60">{formatNumber.format(city.sessions)} ({percent}%)</span>
+                    </div>
+                    <div className="h-1.5 overflow-hidden rounded-full bg-surface-muted">
+                      <div className="h-full rounded-full bg-brand" style={{ width: `${Math.min(percent, 100)}%` }} />
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          </DataState>
+        </Card>
+      </section>
 
-          <Card>
-            <div className="mb-4 flex items-center justify-between">
-              <div>
-                <p className="font-bold">Top villes</p>
-                <p className="mt-1 text-xs text-ink/50">Plans publiés par ville</p>
-              </div>
-              <MapPin className="size-5 text-brand" />
-            </div>
-            <div className="h-[250px]">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={analytics.topCities} layout="vertical" margin={{ top: 0, right: 12, left: 12, bottom: 0 }}>
-                  <CartesianGrid stroke="#f3e5d8" horizontal={false} />
-                  <XAxis type="number" allowDecimals={false} tick={{ fill: "#8a745f", fontSize: 11 }} tickLine={false} axisLine={false} />
-                  <YAxis type="category" dataKey="name" width={75} tick={{ fill: "#5f4c3b", fontSize: 11 }} tickLine={false} axisLine={false} />
-                  <Tooltip cursor={{ fill: "#fff1e6" }} contentStyle={{ borderRadius: 12, border: "1px solid #f3e5d8", fontSize: 12 }} />
-                  <Bar dataKey="value" name="Plans" fill="#f26b1d" radius={[0, 8, 8, 0]} barSize={18} />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
-          </Card>
-
-          <Card>
-            <div className="mb-3">
-              <p className="font-bold">Signalements</p>
-              <p className="mt-1 text-xs text-ink/50">État actuel des signalements chargés</p>
-            </div>
-            <div className="h-[215px]">
-              <ResponsiveContainer width="100%" height="100%">
-                <PieChart>
-                  <Pie data={analytics.reportStatus} dataKey="value" nameKey="name" innerRadius={55} outerRadius={82} paddingAngle={3}>
-                    {analytics.reportStatus.map((item) => <Cell key={item.name} fill={item.color} />)}
-                  </Pie>
-                  <Tooltip contentStyle={{ borderRadius: 12, border: "1px solid #f3e5d8", fontSize: 12 }} />
-                </PieChart>
-              </ResponsiveContainer>
-            </div>
-            <div className="grid grid-cols-2 gap-2">
-              {analytics.reportStatus.map((item) => (
-                <div key={item.name} className="flex items-center gap-2 text-xs text-ink/65">
-                  <span className="size-2.5 rounded-full" style={{ background: item.color }} />
-                  <span className="truncate">{item.name}</span>
-                  <strong className="ml-auto text-ink">{item.value}</strong>
-                </div>
-              ))}
-            </div>
-          </Card>
+      <Card className="mt-4">
+        <div className="mb-4 flex items-center justify-between">
+          <div><h2 className="text-base font-semibold">Utilisateurs récemment actifs</h2><p className="mt-1 text-xs text-ink/55">{active.length} utilisateurs retournés par l’API</p></div>
+          <span className="inline-flex items-center gap-2 rounded-full bg-success-container px-2.5 py-1 text-xs text-success"><span className="size-1.5 rounded-full bg-success" />En direct</span>
         </div>
-      </DataState>
+        <DataState isLoading={activeQuery.isLoading} error={activeQuery.error} isEmpty={!active.length}>
+          <div className="hidden md:block">
+            <Table>
+              <thead><tr><Th>Utilisateur</Th><Th>État</Th></tr></thead>
+              <tbody>{active.map((user, index) => (
+                <tr key={`${user.name}-${index}`}>
+                  <Td><div className="flex items-center gap-3"><Avatar nom={user.name} url={user.avatarUrl || undefined} /><span className="font-medium">{user.name}</span></div></Td>
+                  <Td><span className="rounded-full bg-success-container px-2 py-1 text-xs text-success">Actif · 10 min</span></Td>
+                </tr>
+              ))}</tbody>
+            </Table>
+          </div>
+          <div className="space-y-2 md:hidden">
+            {active.map((user, index) => (
+              <div key={`${user.name}-${index}`} className="flex items-center gap-3 rounded-md border border-line p-3">
+                <Avatar nom={user.name} url={user.avatarUrl || undefined} /><div className="min-w-0 flex-1"><p className="truncate text-sm font-medium">{user.name}</p><p className="truncate text-xs text-ink/55">Actif au cours des 10 dernières minutes</p></div>
+              </div>
+            ))}
+          </div>
+        </DataState>
+      </Card>
     </>
+  );
+}
+
+function Metric({ icon: Icon, label, value, suffix }: {
+  icon: typeof Activity;
+  label: string;
+  value?: number;
+  suffix?: string;
+}) {
+  return (
+    <Card className="p-4">
+      <div className="flex items-center justify-between gap-2"><p className="text-xs text-ink/55">{label}</p><Icon size={16} className="text-ink/50" /></div>
+      <p className="mt-3 text-2xl font-semibold tabular-nums">{value === undefined ? suffix ?? "—" : formatNumber.format(value)}</p>
+    </Card>
   );
 }

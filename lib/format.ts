@@ -12,8 +12,7 @@ export const fmtDate = (iso?: string) => {
 export const initials = (nom?: string) =>
   (nom ?? "?").split(" ").map((p) => p[0]).slice(0, 2).join("").toUpperCase();
 
-// Couleur d'avatar stable selon le nom (tons chauds, assortis à Pako)
-const COLORS = ["#f26b1d", "#c2500f", "#e8a317", "#b45309", "#d9480f", "#9a3412"];
+const COLORS = ["#7b6250", "#667a70", "#6a7280", "#8a6e78", "#6f7f8a", "#8b7657"];
 export const avatarColor = (nom = "") =>
   COLORS[[...nom].reduce((a, c) => a + c.charCodeAt(0), 0) % COLORS.length];
 
@@ -22,9 +21,9 @@ export type Tone = "green" | "yellow" | "red" | "gray" | "blue" | "orange";
 export function statusTone(s: string): Tone {
   const v = s.toUpperCase();
   if (v === "ADMIN") return "orange";
-  if (v.includes("ACTIF") || v.includes("TRAITE")) return "green";
+  if (v.includes("ACTIF") || v === "ACTIVE" || v.includes("RESOLVED") || v.includes("TRAITE") || v.includes("APPROUV")) return "green";
   if (v.includes("ATTENTE") || v.includes("PENDING")) return "yellow";
-  if (v.includes("EXPIRE") || v.includes("REJET") || v.includes("SUPPR")) return "red";
+  if (v.includes("EXPIRE") || v.includes("REJET") || v === "DISMISSED" || v === "ARCHIVED" || v.includes("SUPPR")) return "red";
   return "gray";
 }
 

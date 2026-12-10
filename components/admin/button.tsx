@@ -3,10 +3,10 @@ import { cn } from "@/lib/utils";
 
 // Bouton maison aux couleurs Planoka (remplace l'import shadcn : plus aucune dépendance externe)
 const VARIANTS = {
-  default: "bg-brand text-white shadow-sm shadow-brand/30 hover:bg-brand-dark",
-  outline: "border border-line bg-white text-ink hover:border-brand/40 hover:bg-brand-soft hover:text-brand-dark",
-  ghost: "text-ink hover:bg-brand-soft hover:text-brand-dark",
-  destructive: "bg-red-50 text-red-600 hover:bg-red-100",
+  default: "bg-brand text-primary-foreground shadow-sm hover:bg-primary-hover",
+  outline: "border border-line bg-white text-ink hover:bg-surface-muted",
+  ghost: "text-ink hover:bg-surface-muted",
+  destructive: "bg-danger-container text-danger hover:bg-danger-container/80",
 } as const;
 
 const SIZES = {
@@ -27,9 +27,9 @@ export function Button({
     <button
       type={type}
       className={cn(
-        "inline-flex shrink-0 select-none items-center justify-center whitespace-nowrap rounded-xl font-semibold transition-all",
-        "focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand/25",
-        "active:scale-95 disabled:pointer-events-none disabled:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0",
+        "inline-flex shrink-0 select-none items-center justify-center whitespace-nowrap rounded-md font-medium transition-colors",
+        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/35",
+        "disabled:pointer-events-none disabled:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0",
         VARIANTS[variant], SIZES[size], className
       )}
       {...props}

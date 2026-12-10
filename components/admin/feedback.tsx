@@ -1,9 +1,8 @@
 "use client";
 // Affiche les toasts (en bas) et la fenêtre de confirmation (avec Pako)
 import { useSyncExternalStore } from "react";
-import { CheckCircle2, XCircle } from "lucide-react";
+import { CheckCircle2, ShieldAlert, XCircle } from "lucide-react";
 import { Button } from "@/components/admin/button";
-import { Pako } from "@/components/admin/mascot";
 import { cn } from "@/lib/utils";
 import { getServerSnapshot, getSnapshot, resolveConfirm, subscribe } from "@/lib/feedback";
 
@@ -28,9 +27,9 @@ export function FeedbackHost() {
 
       {confirm && (
         <div className="fixed inset-0 z-[70] flex items-center justify-center bg-ink/40 p-4 backdrop-blur-sm" onClick={() => resolveConfirm(false)}>
-          <div className="w-full max-w-sm animate-pop-in rounded-3xl bg-white p-6 text-center shadow-2xl" onClick={(e) => e.stopPropagation()}>
-            <Pako className="mx-auto w-24" />
-            <p className="mt-3 font-semibold">{confirm.message}</p>
+          <div role="dialog" aria-modal="true" className="w-full max-w-sm animate-pop-in rounded-lg border border-line bg-white p-6 text-center shadow-2xl" onClick={(e) => e.stopPropagation()}>
+            <ShieldAlert className="mx-auto size-8 text-brand" />
+            <p className="mt-3 font-semibold text-ink">{confirm.message}</p>
             <div className="mt-5 grid grid-cols-2 gap-3">
               <Button variant="outline" onClick={() => resolveConfirm(false)}>Annuler</Button>
               <Button onClick={() => resolveConfirm(true)}>Confirmer</Button>
