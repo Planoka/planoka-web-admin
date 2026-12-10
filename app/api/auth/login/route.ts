@@ -18,15 +18,41 @@ export async function POST(request: Request) {
       body: JSON.stringify(body),
       cache: "no-store",
     });
-  } catch {
+  } catch (error) {
+    const cause = error instanceof Error && error.cause instanceof Error
+      ? error.cause
+      : undefined;
+    console.error("[admin-login] Backend request failed", {
+      name: error instanceof Error ? error.name : "UnknownError",
+      message: error instanceof Error ? error.message : "Unknown error",
+      causeCode: cause && "code" in cause ? cause.code : undefined,
+      causeMessage: cause?.message,
+    });
     return NextResponse.json(
-      { message: "Impossible de joindre le serveur Planoka. Réessayez dans quelques instants." },
+      { message: "La connexion entre le serveur d’administration et l’API Planoka a échoué. Vérifiez les journaux du déploiement avec l’horodatage de cette tentative." },
       { status: 502 },
     );
   }
 
-  const payload = await response.json().catch(() => null) as Record<string, unknown> | null;
+  const responseText = await response.text();
+  let payload: Record<string, unknown> | null = null;
+  try {
+    const parsed: unknown = JSON.parse(responseText);
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+      payload = parsed as Record<string, unknown>;
+    }
+  } catch {
+    // Vercel may return a plain-text error page for failed function invocations.
+  }
+
   if (!payload) {
+    if (!response.ok) {
+      const requestId = response.headers.get("x-vercel-id");
+      const message = response.status >= 500
+        ? `Le serveur Planoka rencontre une erreur (HTTP ${response.status}). Réessayez plus tard.${requestId ? ` Référence : ${requestId}` : ""}`
+        : `Le serveur Planoka a refusé la requête (HTTP ${response.status}).`;
+      return NextResponse.json({ message }, { status: response.status });
+    }
     return NextResponse.json(
       { message: "Le serveur Planoka a renvoyé une réponse invalide." },
       { status: 502 },
