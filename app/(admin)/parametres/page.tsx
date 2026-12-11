@@ -1,26 +1,19 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useTheme } from "next-themes";
 import { LogOut, Moon, Sun, Monitor, RefreshCw } from "lucide-react";
 import { Button } from "@/components/admin/button";
 import { Card, PageHeader } from "@/components/admin/ui";
 import { clearSession } from "@/lib/session";
 import { useRouter } from "next/navigation";
-import { actions } from "@/hooks/use-api";
+import { actions, useMe } from "@/hooks/use-api";
 import { safe } from "@/lib/format";
 
 export default function Page() {
   const { theme, setTheme } = useTheme();
-  const [me, setMe] = useState<{ nom?: string; email?: string; role?: string }>({});
   const [refreshingFeed, setRefreshingFeed] = useState(false);
   const router = useRouter();
-  useEffect(() => {
-    fetch("/api/proxy/me", { credentials: "same-origin" })
-      .then((response) => response.ok ? response.json() : {})
-      .then((body: { data?: { nom?: string; email?: string; role?: string }; nom?: string; email?: string; role?: string }) =>
-        setMe(body.data ?? body))
-      .catch(() => undefined);
-  }, []);
+  const { data: me } = useMe();
   const logout = () => { clearSession(); router.replace("/login"); };
   return (
     <>
@@ -29,9 +22,9 @@ export default function Page() {
         <Card>
           <h2 className="font-bold">Profil administrateur</h2>
           <dl className="mt-4 space-y-3 text-sm">
-            <div><dt className="text-ink/50">Nom</dt><dd className="mt-1 font-semibold">{me.nom ?? "—"}</dd></div>
-            <div><dt className="text-ink/50">E-mail</dt><dd className="mt-1 font-semibold">{me.email ?? "—"}</dd></div>
-            <div><dt className="text-ink/50">Rôle</dt><dd className="mt-1 font-semibold">{me.role ?? "ADMIN"}</dd></div>
+            <div><dt className="text-ink/50">Nom</dt><dd className="mt-1 font-semibold">{me?.nom ?? "—"}</dd></div>
+            <div><dt className="text-ink/50">E-mail</dt><dd className="mt-1 font-semibold">{me?.email ?? "—"}</dd></div>
+            <div><dt className="text-ink/50">Rôle</dt><dd className="mt-1 font-semibold">{me?.role ?? "ADMIN"}</dd></div>
           </dl>
         </Card>
         <Card>

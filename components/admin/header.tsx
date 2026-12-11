@@ -7,10 +7,9 @@ import { useTheme } from "next-themes";
 import { Bell, ChevronDown, Command, Moon, Search, Sun, X } from "lucide-react";
 import { Avatar } from "@/components/admin/ui";
 import { Logo } from "@/components/admin/logo";
-import { useReports } from "@/hooks/use-api";
+import { useMe, useReports } from "@/hooks/use-api";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { cn } from "@/lib/utils";
-import type { AdminClaims } from "@/lib/session";
 
 const ROUTES = [
   { href: "/dashboard", label: "Tableau de bord" },
@@ -23,12 +22,12 @@ const ROUTES = [
 
 export function Header() {
   const mounted = useHydrated();
-  const [me, setMe] = useState<AdminClaims | null>(null);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [query, setQuery] = useState("");
   const { resolvedTheme, setTheme } = useTheme();
   const pathname = usePathname();
   const router = useRouter();
+  const { data: me } = useMe();
   const reports = useReports();
   const currentPage = ROUTES.find((route) => pathname.startsWith(route.href))?.label ?? "Administration";
   const pendingCount = reports.data?.data.filter((report) => report.statut === "EN_ATTENTE").length ?? 0;
@@ -36,22 +35,6 @@ export function Header() {
     () => ROUTES.filter((route) => route.label.toLocaleLowerCase("fr").includes(query.toLocaleLowerCase("fr"))),
     [query],
   );
-
-  useEffect(() => {
-    let active = true;
-    fetch("/api/proxy/me", { credentials: "same-origin" })
-      .then((response) => response.ok ? response.json() : null)
-      .then((body: { data?: Partial<AdminClaims>; nom?: string; email?: string } | null) => {
-        if (!active || !body) return;
-        const data = body.data ?? body;
-        setMe({
-          sub: "", type: "admin_session", iat: 0, exp: 0, role: "ADMIN",
-          nom: data.nom ?? "Admin", email: data.email ?? "",
-        });
-      })
-      .catch(() => undefined);
-    return () => { active = false; };
-  }, []);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -113,7 +96,7 @@ export function Header() {
             {pendingCount > 0 && <span className="absolute -right-1 -top-1 min-w-4 rounded-full bg-brand px-1 text-center text-[10px] font-semibold leading-4 text-primary-foreground">{pendingCount}</span>}
           </Link>
           <Link href="/parametres" aria-label="Ouvrir les paramètres du compte" className="hidden items-center gap-2 rounded-full py-1 pl-1 pr-2 transition-colors hover:bg-surface-muted sm:flex">
-            <Avatar nom={me?.nom ?? "Admin"} />
+            <Avatar nom={me?.nom ?? "Admin"} url={me?.avatarUrl} />
             <span className="hidden max-w-36 truncate text-xs font-medium xl:block">{me?.nom ?? "Administrateur"}</span>
             <ChevronDown size={15} className="text-ink/50" />
           </Link>

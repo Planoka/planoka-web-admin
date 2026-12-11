@@ -1,8 +1,8 @@
 "use client";
 
-import { useDeferredValue, useEffect, useMemo, useState, type FormEvent } from "react";
+import { useDeferredValue, useMemo, useState, type FormEvent } from "react";
 import { ImagePlus, LoaderCircle, Pencil, Plus, RefreshCw, Search, SlidersHorizontal, UserRoundPlus } from "lucide-react";
-import { actions, useAllUsers, useUser } from "@/hooks/use-api";
+import { actions, useAllUsers, useMe, useUser } from "@/hooks/use-api";
 import { Avatar, Badge, Card, DataState, Modal, PageHeader, Pagination, Table, Td, Th } from "@/components/admin/ui";
 import { Button } from "@/components/admin/button";
 import { fmtDate, safe, statusTone } from "@/lib/format";
@@ -47,8 +47,9 @@ export default function UsersPage() {
   const [editAvatar, setEditAvatar] = useState<File | null>(null);
   const [editAvatarPreview, setEditAvatarPreview] = useState("");
   const [isSaving, setIsSaving] = useState(false);
-  const [adminEmail, setAdminEmail] = useState("");
   const dq = useDeferredValue(q);
+  const { data: admin } = useMe();
+  const adminEmail = admin?.email ?? "";
   const { data, error, isLoading, isValidating, mutate } = useAllUsers({
     page,
     limit: 10,
@@ -66,13 +67,6 @@ export default function UsersPage() {
     langue: (detailUser?.langue ?? "FR") as UserForm["langue"],
     theme: (detailUser?.theme ?? "SYSTEM") as UserForm["theme"],
   };
-
-  useEffect(() => {
-    fetch("/api/proxy/me", { credentials: "same-origin" })
-      .then((response) => response.ok ? response.json() : null)
-      .then((body: { data?: { email?: string }; email?: string } | null) => setAdminEmail(body?.data?.email ?? body?.email ?? ""))
-      .catch(() => undefined);
-  }, []);
 
   const rows = useMemo(() => data?.data ?? [], [data?.data]);
 
