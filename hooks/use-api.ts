@@ -92,6 +92,7 @@ export function useStats() {
 export const useDailySessions = () => useSWR<unknown>(endpoints.dailySessions, fetcher);
 export const useGeoSessions = () => useSWR<unknown>(endpoints.geoSessions, fetcher);
 export const useActiveSessions = () => useSWR<unknown>(endpoints.activeSessions, fetcher);
+export const useMe = () => useSWR<Partial<User>>(endpoints.me, fetcher);
 export function useUsers(page = 1, q = "", role = "") {
   return useAllUsers({ page, limit: 10, search: q.trim() || undefined, role: role || undefined });
 }

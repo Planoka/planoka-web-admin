@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import {
   BarChart3,
@@ -20,7 +19,7 @@ import { Avatar } from "@/components/admin/ui";
 import { Logo } from "@/components/admin/logo";
 import { cn } from "@/lib/utils";
 import { clearSession } from "@/lib/session";
-import { useReports } from "@/hooks/use-api";
+import { useMe, useReports } from "@/hooks/use-api";
 
 const MENU = [
   { href: "/dashboard", icon: LayoutDashboard, label: "Tableau de bord" },
@@ -36,23 +35,11 @@ export function Sidebar({ open, onClose, collapsed, onToggleCollapse }: {
   collapsed: boolean;
   onToggleCollapse: () => void;
 }) {
-  const [profile, setProfile] = useState<{ nom: string; email: string }>({ nom: "Administrateur", email: "" });
   const pathname = usePathname();
   const router = useRouter();
+  const { data: profile } = useMe();
   const reports = useReports();
   const pendingReports = reports.data?.data.filter((report) => report.statut === "EN_ATTENTE").length ?? 0;
-  useEffect(() => {
-    let active = true;
-    fetch("/api/proxy/me", { credentials: "same-origin" })
-      .then((response) => response.ok ? response.json() : null)
-      .then((body: { data?: { nom?: string; email?: string }; nom?: string; email?: string } | null) => {
-        if (!active || !body) return;
-        const data = body.data ?? body;
-        setProfile({ nom: data.nom ?? "Administrateur", email: data.email ?? "" });
-      })
-      .catch(() => undefined);
-    return () => { active = false; };
-  }, []);
   const logout = () => {
     clearSession();
     router.replace("/login");
@@ -123,10 +110,10 @@ export function Sidebar({ open, onClose, collapsed, onToggleCollapse }: {
             "flex items-center gap-3 rounded-md border border-line bg-surface-subtle p-2.5 md:justify-center md:border-0 md:bg-transparent md:p-0",
             !collapsed && "lg:justify-start lg:border lg:bg-surface-subtle lg:p-2.5",
           )}>
-            <Avatar nom={profile.nom} />
+            <Avatar nom={profile?.nom ?? "Administrateur"} url={profile?.avatarUrl} />
             <div className={cn("min-w-0 md:hidden", !collapsed && "lg:block")}>
-              <p className="truncate text-xs font-medium">{profile.nom}</p>
-              <p className="truncate text-xs text-ink/55">{profile.email || "Profil administrateur"}</p>
+              <p className="truncate text-xs font-medium">{profile?.nom ?? "Administrateur"}</p>
+              <p className="truncate text-xs text-ink/55">{profile?.email || "Profil administrateur"}</p>
             </div>
           </div>
           <div className={cn("flex items-center justify-between px-1 md:flex-col md:gap-1 md:px-0", !collapsed && "lg:flex-row lg:px-1")}>

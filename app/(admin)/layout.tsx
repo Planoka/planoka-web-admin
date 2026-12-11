@@ -13,8 +13,14 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
 
   return (
-    <AuthGuard>
-      <SWRConfig value={{ revalidateOnFocus: false }}>
+    <SWRConfig value={{
+      revalidateOnFocus: false,
+      revalidateOnReconnect: false,
+      shouldRetryOnError: false,
+      errorRetryCount: 0,
+      dedupingInterval: 2_000,
+    }}>
+      <AuthGuard>
         <div className="flex h-dvh overflow-hidden bg-canvas text-sm text-ink">
           <Sidebar
             open={menuOpen}
@@ -29,7 +35,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           </div>
           <MobileNavigation onMore={() => setMenuOpen(true)} />
         </div>
-      </SWRConfig>
-    </AuthGuard>
+      </AuthGuard>
+    </SWRConfig>
   );
 }
