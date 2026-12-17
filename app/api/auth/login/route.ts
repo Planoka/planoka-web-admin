@@ -1,6 +1,11 @@
 import { NextResponse } from "next/server";
 
-const BASE = "https://planoka-api.vercel.app/api/admin";
+const API_ORIGIN = (
+  process.env.PLANOKA_API_URL ||
+  process.env.NEXT_PUBLIC_API_URL ||
+  "https://planoka-api.vercel.app"
+).replace(/\/+$/, "");
+const BASE = `${API_ORIGIN}/api/admin`;
 
 export async function POST(request: Request) {
   let body: unknown;
@@ -10,11 +15,15 @@ export async function POST(request: Request) {
     return NextResponse.json({ message: "La requête de connexion est invalide." }, { status: 400 });
   }
 
+  const forwardedFor = request.headers.get("x-forwarded-for");
   let response: Response;
   try {
     response = await fetch(`${BASE}/login`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        ...(forwardedFor ? { "X-Forwarded-For": forwardedFor } : {}),
+      },
       body: JSON.stringify(body),
       cache: "no-store",
     });
@@ -62,20 +71,24 @@ export async function POST(request: Request) {
     return NextResponse.json(payload, { status: response.status });
   }
 
+  const nestedData =
+    payload.success && typeof payload.data === "object" && payload.data
+      ? (payload.data as Record<string, unknown>)
+      : null;
+
   const token = (payload as { accessToken?: string; access_token?: string; token?: string })
     .accessToken ?? (payload as { access_token?: string }).access_token
     ?? (payload as { token?: string }).token
-    ?? (payload.success && typeof payload.data === "object" && payload.data
-      ? ((payload.data as Record<string, unknown>).accessToken
-        ?? (payload.data as Record<string, unknown>).access_token
-        ?? (payload.data as Record<string, unknown>).token)
+    ?? (nestedData
+      ? (nestedData.accessToken ?? nestedData.access_token ?? nestedData.token)
       : undefined);
 
   if (typeof token !== "string" || !token) {
     return NextResponse.json({ message: "Réponse inattendue du serveur (token introuvable)." }, { status: 401 });
   }
 
-  const result = NextResponse.json(payload);
+  const user = nestedData?.user ?? payload.user ?? null;
+  const result = NextResponse.json({ success: true, user });
   result.cookies.set("planoka_admin_session", token, {
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",

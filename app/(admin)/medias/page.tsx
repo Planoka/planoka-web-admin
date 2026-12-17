@@ -2,20 +2,61 @@
 import { usePlans } from "@/hooks/use-api";
 import { Card, DataState, PageHeader } from "@/components/admin/ui";
 
-// Galerie des images des plans (lecture seule)
+// Galerie des médias des plans (lecture seule)
 export default function MediasPage() {
   const { data, error, isLoading } = usePlans(1);
-  const images = (data?.data ?? []).flatMap((p) => (p.images ?? []).map((src) => ({ src, titre: p.titre })));
+  const mediaItems = (data?.data ?? []).flatMap((p) => {
+    if (p.media && p.media.length > 0) {
+      return p.media.map((m) => ({
+        type: m.type,
+        src: m.type === "VIDEO" ? (m.posterUrl || m.url) : m.url,
+        videoUrl: m.type === "VIDEO" ? m.url : null,
+        titre: p.titre,
+      }));
+    }
+    const photos: Array<{
+      type: "PHOTO" | "VIDEO";
+      src: string;
+      videoUrl: string | null;
+      titre: string;
+    }> = (p.images ?? []).map((src) => ({
+      type: "PHOTO",
+      src,
+      videoUrl: null,
+      titre: p.titre,
+    }));
+    if (p.videoUrl) {
+      photos.push({ type: "VIDEO", src: p.videoUrl, videoUrl: p.videoUrl, titre: p.titre });
+    }
+    return photos;
+  });
+
   return (
     <>
-      <PageHeader title="Médias" subtitle="Images récemment publiées sur les plans" />
+      <PageHeader title="Médias" subtitle="Images et vidéos récemment publiées sur les plans" />
       <Card>
-        <DataState isLoading={isLoading} error={error} isEmpty={!images.length}>
+        <DataState isLoading={isLoading} error={error} isEmpty={!mediaItems.length}>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-            {images.map((m, i) => (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img key={i} src={m.src} alt={m.titre} className="aspect-square w-full rounded-xl object-cover" />
-            ))}
+            {mediaItems.map((m, i) =>
+              m.videoUrl ? (
+                <video
+                  key={`${m.videoUrl}-${i}`}
+                  src={m.videoUrl}
+                  poster={m.src !== m.videoUrl ? m.src : undefined}
+                  controls
+                  preload="metadata"
+                  className="aspect-square w-full rounded-xl bg-black object-cover"
+                />
+              ) : (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  key={`${m.src}-${i}`}
+                  src={m.src}
+                  alt={m.titre}
+                  className="aspect-square w-full rounded-xl object-cover"
+                />
+              )
+            )}
           </div>
         </DataState>
       </Card>

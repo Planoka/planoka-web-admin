@@ -5,7 +5,17 @@
 import useSWR, { mutate } from "swr";
 import { api, apiRaw, fetcher } from "@/lib/api";
 import { endpoints } from "@/lib/endpoints";
-import type { Category, DashboardStats, Paginated, Plan, Report, User } from "@/types/planoka";
+import type {
+  Category,
+  DashboardStats,
+  FeedConfigurationPayload,
+  Paginated,
+  Plan,
+  PlanMediaItem,
+  ReelStatsPayload,
+  Report,
+  User,
+} from "@/types/planoka";
 
 type Json = Record<string, unknown>;
 const isObj = (v: unknown): v is Json => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -92,6 +102,8 @@ export function useStats() {
 export const useDailySessions = () => useSWR<unknown>(endpoints.dailySessions, fetcher);
 export const useGeoSessions = () => useSWR<unknown>(endpoints.geoSessions, fetcher);
 export const useActiveSessions = () => useSWR<unknown>(endpoints.activeSessions, fetcher);
+export const useReelStats = () => useSWR<ReelStatsPayload>(endpoints.statsReels, fetcher);
+export const useFeedConfig = () => useSWR<FeedConfigurationPayload>(endpoints.feedConfig, fetcher);
 export const useMe = () => useSWR<Partial<User>>(endpoints.me, fetcher);
 export function useUsers(page = 1, q = "", role = "") {
   return useAllUsers({ page, limit: 10, search: q.trim() || undefined, role: role || undefined });
@@ -106,8 +118,47 @@ export const useAllUsers = (params: {
   withQuery(endpoints.users, params),
   pageFetcher<User>,
 );
+function normalizePlan(value: unknown): Plan {
+  const row = (isObj(value) ? value : {}) as Record<string, unknown>;
+  const rawMedia = Array.isArray(row.media) ? row.media : [];
+  const media: PlanMediaItem[] = rawMedia
+    .filter((item): item is Record<string, unknown> => isObj(item) && typeof item.url === "string" && item.url.length > 0)
+    .map((item, idx): PlanMediaItem => ({
+      id: asText(item.id),
+      type: String(item.type).toUpperCase() === "VIDEO" ? "VIDEO" : "PHOTO",
+      position: typeof item.position === "number" ? item.position : idx,
+      url: String(item.url),
+      publicId: asText(item.publicId) ?? null,
+      width: typeof item.width === "number" ? item.width : null,
+      height: typeof item.height === "number" ? item.height : null,
+      durationMs: typeof item.durationMs === "number" ? item.durationMs : null,
+      streamUrl: asText(item.streamUrl) ?? null,
+      posterUrl: asText(item.posterUrl) ?? null,
+      processingStatus: asText(item.processingStatus) as PlanMediaItem["processingStatus"],
+    }))
+    .sort((a, b) => a.position - b.position);
+
+  const mediaPhotos = media.filter((m) => m.type === "PHOTO").map((m) => m.url);
+  const legacyImages = Array.isArray(row.images)
+    ? row.images.filter((img): img is string => typeof img === "string" && img.length > 0)
+    : [];
+  const images = mediaPhotos.length > 0 ? mediaPhotos : legacyImages.length > 0 ? legacyImages : null;
+  const videoItem = media.find((m) => m.type === "VIDEO");
+  const videoUrl = videoItem?.url ?? asText(row.videoUrl, row.video_url) ?? null;
+
+  return {
+    ...(row as unknown as Plan),
+    media,
+    images,
+    videoUrl,
+  };
+}
+
 export const useAllPlans = (page = 1, limit = 20, status?: string, search?: string) =>
-  useSWR(withQuery(endpoints.plans, { page, limit, status, search }), pageFetcher<Plan>);
+  useSWR(withQuery(endpoints.plans, { page, limit, status, search }), async (path: string) => {
+    const res = await pageFetcher<unknown>(path);
+    return { ...res, data: res.data.map(normalizePlan) };
+  });
 export const useAdminPlans = (page = 1, status?: string) =>
   useAllPlans(page, 10, status);
 export function usePlanCounts() {
@@ -120,7 +171,7 @@ export function usePlanCounts() {
   });
 }
 export const usePlan = (id: string | null) =>
-  useSWR(id ? endpoints.publicPlan(id) : null, fetcher<Plan>);
+  useSWR(id ? endpoints.publicPlan(id) : null, (path: string) => fetcher<unknown>(path).then(normalizePlan));
 export const usePlans = (page = 1) => useAllPlans(page, 100);
 function asText(...values: unknown[]) {
   return values.find((value): value is string => typeof value === "string" && value.length > 0);
@@ -271,6 +322,14 @@ export const actions = {
     await refresh(endpoints.plans);
     await mutate("admin-plan-counts");
     await mutate(endpoints.publicPlan(id));
+  },
+  updateFeedConfig: async (settings: FeedConfigurationPayload["settings"]) => {
+    const updated = await api<FeedConfigurationPayload>(endpoints.feedConfig, {
+      method: "PATCH",
+      body: settings,
+    });
+    await mutate(endpoints.feedConfig, updated, false);
+    return updated;
   },
   refreshFeed: async () => api<{ success: boolean; message: string }>(endpoints.refreshFeed, { method: "POST" }),
 };

@@ -32,7 +32,12 @@ export default function LoginPage() {
         throw new Error(Array.isArray(payload.message) ? payload.message.join(", ") : payload.message ?? "Connexion impossible");
       }
       const target = new URLSearchParams(window.location.search).get("redirect");
-      router.replace(target?.startsWith("/") ? target : "/dashboard");
+      const isSafeRedirect =
+        typeof target === "string" &&
+        target.startsWith("/") &&
+        !target.startsWith("//") &&
+        !target.startsWith("/\\");
+      router.replace(isSafeRedirect ? target : "/dashboard");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Connexion impossible");
       setLoading(false);

@@ -1,9 +1,32 @@
 import { cookies } from "next/headers";
 import { NextRequest, NextResponse } from "next/server";
 
-const API_BASE = "https://planoka-api.vercel.app/api";
+const API_ORIGIN = (
+  process.env.PLANOKA_API_URL ||
+  process.env.NEXT_PUBLIC_API_URL ||
+  "https://planoka-api.vercel.app"
+).replace(/\/+$/, "");
+const API_BASE = `${API_ORIGIN}/api`;
+
+const MUTATING_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
+
+function isSameOriginRequest(request: NextRequest): boolean {
+  const origin = request.headers.get("origin");
+  if (!origin) return true;
+  const host = request.headers.get("x-forwarded-host") || request.headers.get("host");
+  if (!host) return false;
+  try {
+    return new URL(origin).host === host;
+  } catch {
+    return false;
+  }
+}
 
 async function forward(request: NextRequest, path: string[]) {
+  if (MUTATING_METHODS.has(request.method) && !isSameOriginRequest(request)) {
+    return NextResponse.json({ message: "Origine non autorisée" }, { status: 403 });
+  }
+
   const cookieStore = await cookies();
   const token = cookieStore.get("planoka_admin_session")?.value;
   if (!token) return NextResponse.json({ message: "Session expirée" }, { status: 401 });

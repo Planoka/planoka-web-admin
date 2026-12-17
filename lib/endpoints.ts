@@ -8,6 +8,8 @@ export const endpoints = {
   dailySessions: "/stats/sessions/daily",
   geoSessions: "/stats/sessions/geo",
   activeSessions: "/stats/sessions/active",
+  statsReels: "/stats/reels",
+  feedConfig: "/feed/config",
   users: "/users",
   user: (id: string) => `/users/${encodeURIComponent(id)}`,
   userRole: (id: string) => `/users/${encodeURIComponent(id)}/role`,

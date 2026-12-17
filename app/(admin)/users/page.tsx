@@ -144,7 +144,7 @@ export default function UsersPage() {
           nom: editForm.nom.trim(),
           email: editForm.email.trim(),
           role: editForm.role,
-          ville: editForm.ville.trim(),
+          ville: editForm.ville.trim() || undefined,
           langue: editForm.langue,
           theme: editForm.theme,
           password: editForm.password || undefined,

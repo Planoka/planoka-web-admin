@@ -147,14 +147,21 @@ export default function PlansPage() {
               {Boolean(selectedPlan.images?.length || selectedPlan.videoUrl) && (
                 <div className="grid gap-3 sm:grid-cols-2">
                   {selectedPlan.images?.filter(Boolean).map((image, index) => (
-                    <a key={`${image}-${index}`} href={image} target="_blank" rel="noreferrer"
+                    <a key={`${image}-${index}`} href={image} target="_blank" rel="noopener noreferrer"
                       aria-label={`Ouvrir la photo ${index + 1} dans un nouvel onglet`}
-                      className="aspect-video rounded-lg border border-line bg-cover bg-center"
-                      style={{ backgroundImage: `url("${image}")` }}>
-                      <span className="sr-only">Photo {index + 1} du plan</span>
+                      className="aspect-video overflow-hidden rounded-lg border border-line bg-surface-muted">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={image} alt={`Photo ${index + 1} du plan`} className="h-full w-full object-cover" />
                     </a>
                   ))}
-                  {selectedPlan.videoUrl && <video src={selectedPlan.videoUrl} controls className="aspect-video w-full rounded-lg bg-black" />}
+                  {selectedPlan.videoUrl && (
+                    <video
+                      src={selectedPlan.videoUrl}
+                      poster={selectedPlan.media?.find((m) => m.type === "VIDEO")?.posterUrl ?? undefined}
+                      controls
+                      className="aspect-video w-full rounded-lg bg-black"
+                    />
+                  )}
                 </div>
               )}
               <p className="whitespace-pre-wrap text-sm leading-6 text-ink/75">{selectedPlan.description || "Aucune description disponible."}</p>
@@ -207,11 +214,21 @@ function PlanCard({ plan, onOpen, onModerate }: {
 }) {
   return (
     <article className="overflow-hidden rounded-lg border border-line bg-white shadow-sm">
-      <button type="button" className="block min-h-20 w-full bg-surface-muted text-left" onClick={onOpen} aria-label={`Voir le plan ${plan.titre}`}>
-        <div className="flex h-24 items-center justify-center bg-cover bg-center text-ink/35"
-          style={plan.images?.[0] ? { backgroundImage: `url("${plan.images[0]}")` } : undefined}>
-          {!plan.images?.[0] && <MapPin size={22} />}
-        </div>
+      <button type="button" className="block min-h-20 w-full overflow-hidden bg-surface-muted text-left" onClick={onOpen} aria-label={`Voir le plan ${plan.titre}`}>
+        {(() => {
+          const thumb =
+            plan.images?.[0] ??
+            plan.media?.find((m) => m.type === "VIDEO")?.posterUrl ??
+            null;
+          return thumb ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={thumb} alt={plan.titre} className="h-24 w-full object-cover" />
+          ) : (
+            <div className="flex h-24 items-center justify-center text-ink/35">
+              <MapPin size={22} />
+            </div>
+          );
+        })()}
       </button>
       <div className="space-y-3 p-4">
         <div className="flex items-start justify-between gap-2">
