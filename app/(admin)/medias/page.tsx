@@ -1,6 +1,7 @@
 "use client";
 import { usePlans } from "@/hooks/use-api";
 import { Card, DataState, PageHeader } from "@/components/admin/ui";
+import { getCloudinaryImageUrl, getCloudinaryVideoPoster, getCloudinaryVideoUrl } from "@/lib/utils";
 
 // Galerie des médias des plans (lecture seule)
 export default function MediasPage() {
@@ -9,8 +10,10 @@ export default function MediasPage() {
     if (p.media && p.media.length > 0) {
       return p.media.map((m) => ({
         type: m.type,
-        src: m.type === "VIDEO" ? (m.posterUrl || m.url) : m.url,
-        videoUrl: m.type === "VIDEO" ? m.url : null,
+        src: m.type === "VIDEO"
+          ? (getCloudinaryImageUrl(m.posterUrl, 480) || getCloudinaryVideoPoster(m.url) || m.url)
+          : (getCloudinaryImageUrl(m.url, 480) || m.url),
+        videoUrl: m.type === "VIDEO" ? (getCloudinaryVideoUrl(m.url) || m.url) : null,
         titre: p.titre,
       }));
     }
@@ -21,12 +24,18 @@ export default function MediasPage() {
       titre: string;
     }> = (p.images ?? []).map((src) => ({
       type: "PHOTO",
-      src,
+      src: getCloudinaryImageUrl(src, 480) || src,
       videoUrl: null,
       titre: p.titre,
     }));
     if (p.videoUrl) {
-      photos.push({ type: "VIDEO", src: p.videoUrl, videoUrl: p.videoUrl, titre: p.titre });
+      const optimizedVideo = getCloudinaryVideoUrl(p.videoUrl) || p.videoUrl;
+      photos.push({
+        type: "VIDEO",
+        src: getCloudinaryVideoPoster(p.videoUrl) || optimizedVideo,
+        videoUrl: optimizedVideo,
+        titre: p.titre,
+      });
     }
     return photos;
   });

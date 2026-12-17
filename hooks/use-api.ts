@@ -5,6 +5,7 @@
 import useSWR, { mutate } from "swr";
 import { api, apiRaw, fetcher } from "@/lib/api";
 import { endpoints } from "@/lib/endpoints";
+import { getCloudinaryImageUrl, getCloudinaryVideoPoster, getCloudinaryVideoUrl } from "@/lib/utils";
 import type {
   AdminAuditLog,
   Category,
@@ -126,28 +127,42 @@ function normalizePlan(value: unknown): Plan {
   const rawMedia = Array.isArray(row.media) ? row.media : [];
   const media: PlanMediaItem[] = rawMedia
     .filter((item): item is Record<string, unknown> => isObj(item) && typeof item.url === "string" && item.url.length > 0)
-    .map((item, idx): PlanMediaItem => ({
-      id: asText(item.id),
-      type: String(item.type).toUpperCase() === "VIDEO" ? "VIDEO" : "PHOTO",
-      position: typeof item.position === "number" ? item.position : idx,
-      url: String(item.url),
-      publicId: asText(item.publicId) ?? null,
-      width: typeof item.width === "number" ? item.width : null,
-      height: typeof item.height === "number" ? item.height : null,
-      durationMs: typeof item.durationMs === "number" ? item.durationMs : null,
-      streamUrl: asText(item.streamUrl) ?? null,
-      posterUrl: asText(item.posterUrl) ?? null,
-      processingStatus: asText(item.processingStatus) as PlanMediaItem["processingStatus"],
-    }))
+    .map((item, idx): PlanMediaItem => {
+      const type = String(item.type).toUpperCase() === "VIDEO" ? "VIDEO" : "PHOTO";
+      const rawUrl = String(item.url);
+      const url = type === "VIDEO"
+        ? (getCloudinaryVideoUrl(rawUrl) ?? rawUrl)
+        : (getCloudinaryImageUrl(rawUrl, 960) ?? rawUrl);
+      const rawPoster = asText(item.posterUrl) ?? null;
+      const posterUrl = type === "VIDEO"
+        ? (getCloudinaryImageUrl(rawPoster, 640) ?? getCloudinaryVideoPoster(rawUrl) ?? null)
+        : null;
+      return {
+        id: asText(item.id),
+        type,
+        position: typeof item.position === "number" ? item.position : idx,
+        url,
+        publicId: asText(item.publicId) ?? null,
+        width: typeof item.width === "number" ? item.width : null,
+        height: typeof item.height === "number" ? item.height : null,
+        durationMs: typeof item.durationMs === "number" ? item.durationMs : null,
+        streamUrl: asText(item.streamUrl) ?? null,
+        posterUrl,
+        processingStatus: asText(item.processingStatus) as PlanMediaItem["processingStatus"],
+      };
+    })
     .sort((a, b) => a.position - b.position);
 
   const mediaPhotos = media.filter((m) => m.type === "PHOTO").map((m) => m.url);
   const legacyImages = Array.isArray(row.images)
-    ? row.images.filter((img): img is string => typeof img === "string" && img.length > 0)
+    ? row.images
+        .filter((img): img is string => typeof img === "string" && img.length > 0)
+        .map((img) => getCloudinaryImageUrl(img, 960) ?? img)
     : [];
   const images = mediaPhotos.length > 0 ? mediaPhotos : legacyImages.length > 0 ? legacyImages : null;
   const videoItem = media.find((m) => m.type === "VIDEO");
-  const videoUrl = videoItem?.url ?? asText(row.videoUrl, row.video_url) ?? null;
+  const rawVideoUrl = videoItem?.url ?? asText(row.videoUrl, row.video_url) ?? null;
+  const videoUrl = rawVideoUrl ? (getCloudinaryVideoUrl(rawVideoUrl) ?? rawVideoUrl) : null;
 
   return {
     ...(row as unknown as Plan),
@@ -195,7 +210,7 @@ function normalizeUser(value: unknown): User {
     nom,
     email,
     clerkId: asText(row.clerkId, row.clerk_id) ?? null,
-    avatarUrl: asText(row.avatarUrl, row.avatar_url, row.photoUrl) ?? null,
+    avatarUrl: getCloudinaryImageUrl(asText(row.avatarUrl, row.avatar_url, row.photoUrl), 160, "fill") ?? null,
     role: asText(row.role) ?? "USER",
     langue: asText(row.langue, row.language) ?? "",
     theme: asText(row.theme) ?? "",

@@ -3,7 +3,7 @@
 import { useEffect, useId, useState, type ReactNode } from "react";
 import { Search, X, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/admin/button";
-import { cn } from "@/lib/utils";
+import { cn, getCloudinaryImageUrl } from "@/lib/utils";
 import { avatarColor, initials, type Tone } from "@/lib/format";
 
 export function PageHeader({ title, subtitle, action }: { title: string; subtitle?: string; action?: ReactNode }) {
@@ -71,8 +71,9 @@ export const Badge = ({ tone = "gray", children }: { tone?: Tone; children: Reac
 );
 
 export function Avatar({ nom, url }: { nom?: string; url?: string | null }) {
+  const optimizedUrl = getCloudinaryImageUrl(url, 96, "fill");
   // eslint-disable-next-line @next/next/no-img-element
-  if (url) return <img src={url} alt={nom} className="size-9 shrink-0 rounded-full object-cover" />;
+  if (optimizedUrl) return <img src={optimizedUrl} alt={nom} className="size-9 shrink-0 rounded-full object-cover" />;
   return (
     <div className="flex size-9 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white"
       style={{ background: avatarColor(nom) }}>{initials(nom)}</div>
