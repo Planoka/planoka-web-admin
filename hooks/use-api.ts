@@ -157,13 +157,13 @@ function normalizePlan(value: unknown): Plan {
   };
 }
 
-export const useAllPlans = (page = 1, limit = 20, status?: string, search?: string) =>
-  useSWR(withQuery(endpoints.plans, { page, limit, status, search }), async (path: string) => {
+export const useAllPlans = (page = 1, limit = 20, status?: string, search?: string, format?: string) =>
+  useSWR(withQuery(endpoints.plans, { page, limit, status, search, format }), async (path: string) => {
     const res = await pageFetcher<unknown>(path);
     return { ...res, data: res.data.map(normalizePlan) };
   });
-export const useAdminPlans = (page = 1, status?: string) =>
-  useAllPlans(page, 10, status);
+export const useAdminPlans = (page = 1, status?: string, search?: string, format?: string) =>
+  useAllPlans(page, 10, status, search, format);
 export function usePlanCounts() {
   return useSWR("admin-plan-counts", async () => {
     const statuses = ["PENDING", "ACTIVE", "REJECTED", "ARCHIVED"] as const;
@@ -327,6 +327,23 @@ export const actions = {
     await refresh(endpoints.plans);
     await mutate("admin-plan-counts");
     await mutate(endpoints.publicPlan(id));
+  },
+  deletePlan: async (id: string) => {
+    await api(endpoints.plan(id), { method: "DELETE" });
+    await refresh(endpoints.plans);
+    await mutate("admin-plan-counts");
+  },
+  createCategory: async (data: { nomFr: string; nomEn: string; slug?: string; icone?: string; couleur?: string }) => {
+    await api(endpoints.categories, { method: "POST", body: data });
+    await mutate(endpoints.categories);
+  },
+  updateCategory: async (id: string, data: { nomFr?: string; nomEn?: string; slug?: string; icone?: string; couleur?: string }) => {
+    await api(endpoints.category(id), { method: "PATCH", body: data });
+    await mutate(endpoints.categories);
+  },
+  deleteCategory: async (id: string) => {
+    await api(endpoints.category(id), { method: "DELETE" });
+    await mutate(endpoints.categories);
   },
   updateReport: async (id: string, data: { status: "PENDING" | "RESOLVED" | "DISMISSED"; rejectPlan?: boolean }) => {
     await api(endpoints.report(id), { method: "PATCH", body: data });

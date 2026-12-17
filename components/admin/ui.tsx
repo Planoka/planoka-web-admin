@@ -146,8 +146,8 @@ export function Modal({ title, onClose, children, size = "md" }: {
 export const Table = ({ children }: { children: ReactNode }) => (
   <div className="-mx-1 overflow-x-auto px-1"><table className="w-full min-w-[620px] text-left text-sm">{children}</table></div>
 );
-export const Th = ({ children }: { children?: ReactNode }) => (
-  <th className="border-b border-line bg-surface-subtle px-3 py-3 text-[11px] font-medium text-ink/55">{children}</th>
+export const Th = ({ children, className }: { children?: ReactNode; className?: string }) => (
+  <th className={cn("border-b border-line bg-surface-subtle px-3 py-3 text-[11px] font-medium text-ink/55", className)}>{children}</th>
 );
 export const Td = ({ children, className }: { children?: ReactNode; className?: string }) => (
   <td className={cn("border-b border-line/70 px-3 py-3 text-sm text-ink/80", className)}>{children}</td>

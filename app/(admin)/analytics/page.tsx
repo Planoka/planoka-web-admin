@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
-import { Activity, Download, MapPin, Timer, Users } from "lucide-react";
+import { Activity, Clapperboard, Download, MapPin, Timer, Users } from "lucide-react";
 import {
   CartesianGrid,
   Line,
@@ -11,7 +11,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { useActiveSessions, useDailySessions, useGeoSessions, useStats } from "@/hooks/use-api";
+import { useActiveSessions, useDailySessions, useGeoSessions, useReelStats, useStats } from "@/hooks/use-api";
 import { Avatar, Card, DataState, PageHeader, Table, Td, Th } from "@/components/admin/ui";
 import { normalizeActiveSessions, normalizeDailySessions, normalizeGeoSessions, padDailySessions7Days } from "@/lib/api/statistics";
 
@@ -23,6 +23,7 @@ export default function AnalyticsPage() {
   const dailyQuery = useDailySessions();
   const geoQuery = useGeoSessions();
   const activeQuery = useActiveSessions();
+  const reelStatsQuery = useReelStats();
   const daily = useMemo(() => normalizeDailySessions(dailyQuery.data), [dailyQuery.data]);
   const geo = useMemo(() => normalizeGeoSessions(geoQuery.data), [geoQuery.data]);
   const active = useMemo(() => normalizeActiveSessions(activeQuery.data), [activeQuery.data]);
@@ -112,6 +113,45 @@ export default function AnalyticsPage() {
           </DataState>
         </Card>
       </section>
+
+      <Card className="mt-4">
+        <div className="mb-4 flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <Clapperboard size={18} className="text-brand-dark" />
+            <div>
+              <h2 className="text-base font-semibold">Reels &amp; Traitement vidéo</h2>
+              <p className="text-xs text-ink/55">Éligibilité et statut d’encodage des médias Reels</p>
+            </div>
+          </div>
+          <span className="rounded-full bg-primary-container px-3 py-1 text-xs font-semibold tabular-nums text-brand-dark">
+            {reelStatsQuery.data?.eligible ?? 0} éligible(s)
+          </span>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="rounded-lg border border-line bg-surface-subtle p-3">
+            <p className="mb-2 text-xs font-semibold text-ink/60">Par format Reel</p>
+            <div className="flex flex-wrap gap-2">
+              {(reelStatsQuery.data?.byFormat ?? []).map((entry) => (
+                <span key={entry.format} className="rounded-full border border-line bg-surface px-3 py-1 text-xs font-medium tabular-nums">
+                  {entry.format} : {entry.count}
+                </span>
+              ))}
+              {(!reelStatsQuery.data?.byFormat?.length) && <span className="text-xs text-ink/50">Aucune donnée</span>}
+            </div>
+          </div>
+          <div className="rounded-lg border border-line bg-surface-subtle p-3">
+            <p className="mb-2 text-xs font-semibold text-ink/60">Traitement vidéo</p>
+            <div className="flex flex-wrap gap-2">
+              {(reelStatsQuery.data?.videoProcessing ?? []).map((entry) => (
+                <span key={entry.status} className="rounded-full border border-line bg-surface px-3 py-1 text-xs font-medium tabular-nums">
+                  {entry.status} : {entry.count}
+                </span>
+              ))}
+              {(!reelStatsQuery.data?.videoProcessing?.length) && <span className="text-xs text-ink/50">Aucune vidéo en attente</span>}
+            </div>
+          </div>
+        </div>
+      </Card>
 
       <Card className="mt-4">
         <div className="mb-4 flex items-center justify-between">

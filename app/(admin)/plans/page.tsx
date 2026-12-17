@@ -1,9 +1,9 @@
 "use client";
 
-import { useState } from "react";
-import { Check, ExternalLink, Grid2X2, List, MapPin, RefreshCw, Star, X } from "lucide-react";
+import { useDeferredValue, useState } from "react";
+import { Check, ExternalLink, Grid2X2, List, MapPin, RefreshCw, Star, Trash2, X } from "lucide-react";
 import { actions, useAdminPlans, usePlan, usePlanCounts } from "@/hooks/use-api";
-import { Badge, Card, DataState, Modal, PageHeader, Pagination, Table, Td, Th } from "@/components/admin/ui";
+import { Badge, Card, DataState, Modal, PageHeader, Pagination, SearchInput, Table, Td, Th } from "@/components/admin/ui";
 import { Button } from "@/components/admin/button";
 import { fmtDate, safe, statusTone } from "@/lib/format";
 import type { Plan } from "@/types/planoka";
@@ -28,11 +28,19 @@ const formatPlanStatus = (status: string) => PLAN_STATUS_LABELS[status] ?? statu
 export default function PlansPage() {
   const [tab, setTab] = useState<PlanTab>("PENDING");
   const [page, setPage] = useState(1);
+  const [search, setSearch] = useState("");
+  const [format, setFormat] = useState("");
   const [gridView, setGridView] = useState(false);
   const [selected, setSelected] = useState<Plan | null>(null);
   const [isSaving, setIsSaving] = useState(false);
+  const deferredSearch = useDeferredValue(search);
   const status = tab === "TOUS" ? undefined : tab;
-  const { data, error, isLoading, isValidating, mutate } = useAdminPlans(page, status);
+  const { data, error, isLoading, isValidating, mutate } = useAdminPlans(
+    page,
+    status,
+    deferredSearch.trim() || undefined,
+    format || undefined,
+  );
   const { data: planCounts, mutate: mutateCounts } = usePlanCounts();
   const { data: planDetails, error: detailError, isLoading: isDetailLoading } = usePlan(selected?.id ?? null);
   const selectedPlan = planDetails ?? selected;
@@ -56,6 +64,18 @@ export default function PlansPage() {
       setIsSaving(false);
     }
   }, undefined, `Statut du plan mis à jour : ${nextStatus}.`);
+
+  const deletePlan = (plan: Plan) => safe(async () => {
+    setIsSaving(true);
+    try {
+      await actions.deletePlan(plan.id);
+      await mutate();
+      await mutateCounts();
+      setSelected(null);
+    } finally {
+      setIsSaving(false);
+    }
+  }, `Supprimer définitivement le plan « ${plan.titre} » ?`, "Plan supprimé.");
 
   const toggleFeatured = (plan: Plan) => safe(async () => {
     setIsSaving(true);
@@ -91,10 +111,21 @@ export default function PlansPage() {
       </section>
 
       <Card className="space-y-4">
-        <div className="flex items-center justify-between gap-3">
-          <p className="text-xs font-medium text-ink/60">
-            Vue : <span className="text-ink">{tabs.find((item) => item.value === tab)?.label}</span>
-          </p>
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-1 flex-wrap items-center gap-2">
+            <SearchInput value={search} onChange={(val) => { setSearch(val); setPage(1); }} placeholder="Rechercher par titre ou ville…" />
+            <select
+              aria-label="Filtrer par format Reels"
+              value={format}
+              onChange={(e) => { setFormat(e.target.value); setPage(1); }}
+              className="h-10 rounded-md border border-line bg-surface-subtle px-3 text-sm text-ink outline-none"
+            >
+              <option value="">Format : Tous</option>
+              <option value="VIDEO">Reels Vidéo</option>
+              <option value="PHOTOS">Reels Photos</option>
+              <option value="NONE">Standard</option>
+            </select>
+          </div>
           <div className="flex justify-end">
             <Button size="icon" variant="outline" aria-label={gridView ? "Afficher en liste" : "Afficher en grille"} onClick={() => setGridView(!gridView)}>
               {gridView ? <List /> : <Grid2X2 />}
@@ -185,9 +216,14 @@ export default function PlansPage() {
                 </a>
               )}
               <div className="flex flex-wrap justify-between gap-2 border-t border-line pt-4">
-                <Button variant="outline" onClick={() => toggleFeatured(selectedPlan)} disabled={isSaving}>
-                  <Star size={16} />{selectedPlan.isFeatured ? "Retirer de la sélection" : "Mettre en avant"}
-                </Button>
+                <div className="flex flex-wrap gap-2">
+                  <Button variant="outline" onClick={() => toggleFeatured(selectedPlan)} disabled={isSaving}>
+                    <Star size={16} />{selectedPlan.isFeatured ? "Retirer de la sélection" : "Mettre en avant"}
+                  </Button>
+                  <Button variant="destructive" onClick={() => deletePlan(selectedPlan)} disabled={isSaving}>
+                    <Trash2 size={16} />Supprimer
+                  </Button>
+                </div>
                 {selectedPlan.status === "PENDING" && <div className="flex gap-2">
                   <Button variant="destructive" onClick={() => moderate(selectedPlan, "REJECTED")} disabled={isSaving}><X />Rejeter</Button>
                   <Button onClick={() => moderate(selectedPlan, "ACTIVE")} disabled={isSaving}><Check />Approuver</Button>

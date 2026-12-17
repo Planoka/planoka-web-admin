@@ -21,6 +21,7 @@ export const endpoints = {
   logs: "/logs",
 
   categories: "/categories",
+  category: (id: string) => `/categories/${encodeURIComponent(id)}`,
   upload: "/upload",
   deleteMedia: "/upload/delete",
   refreshFeed: "/feed/refresh",
