@@ -19,7 +19,7 @@ export function PageHeader({ title, subtitle, action }: { title: string; subtitl
 }
 
 export const Card = ({ className, children }: { className?: string; children: ReactNode }) => (
-  <div className={cn("animate-fade-up rounded-lg border border-line bg-white p-4 shadow-sm sm:p-5", className)}>{children}</div>
+  <div className={cn("animate-fade-up rounded-lg border border-line bg-surface p-4 shadow-sm sm:p-5", className)}>{children}</div>
 );
 
 // Nombre qui défile jusqu'à sa valeur
@@ -45,7 +45,7 @@ export function StatCard({ label, value, icon: Icon, delay = 0 }:
   const shown = useCountUp(value);
   return (
     <div style={{ animationDelay: `${delay}ms` }}
-      className="animate-fade-up rounded-lg border border-line bg-white p-4 shadow-sm transition-shadow duration-200 hover:shadow-md">
+      className="animate-fade-up rounded-lg border border-line bg-surface p-4 shadow-sm transition-shadow duration-200 hover:shadow-md">
       <div className="flex items-start justify-between gap-2">
         <p className="text-xs font-medium text-ink/55">{label}</p>
         {Icon && (
@@ -131,7 +131,7 @@ export function Modal({ title, onClose, children, size = "md" }: {
   }, [onClose]);
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-ink/40 p-0 backdrop-blur-sm sm:items-center sm:p-4" onClick={onClose}>
-      <div role="dialog" aria-modal="true" aria-labelledby={titleId} className={`max-h-[92dvh] w-full ${size === "xl" ? "max-w-3xl" : "max-w-md"} animate-pop-in overflow-y-auto rounded-t-lg bg-white p-6 shadow-2xl sm:rounded-lg`} onClick={(e) => e.stopPropagation()}>
+      <div role="dialog" aria-modal="true" aria-labelledby={titleId} className={`max-h-[92dvh] w-full ${size === "xl" ? "max-w-3xl" : "max-w-md"} animate-pop-in overflow-y-auto rounded-t-lg bg-surface p-6 shadow-2xl sm:rounded-lg`} onClick={(e) => e.stopPropagation()}>
         <div className="mb-4 flex items-center justify-between">
           <h2 id={titleId} className="text-lg font-bold">{title}</h2>
           <button onClick={onClose} aria-label="Fermer" className="flex size-10 items-center justify-center rounded hover:bg-surface-muted"><X size={18} /></button>
@@ -157,6 +157,6 @@ export const SearchInput = ({ value, onChange, placeholder }: { value: string; o
   <div className="relative w-full sm:w-72">
     <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink/40" />
     <input value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder}
-      className="h-10 w-full rounded-md border border-line bg-surface-subtle pl-9 pr-3 text-sm outline-none transition focus:border-brand focus:ring-2 focus:ring-brand/20" />
+      className="h-10 w-full rounded-md border border-line bg-surface-subtle pl-9 pr-3 text-sm outline-none transition focus:border-ink/35" />
   </div>
 );

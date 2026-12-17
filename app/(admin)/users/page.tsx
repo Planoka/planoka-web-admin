@@ -8,7 +8,7 @@ import { Button } from "@/components/admin/button";
 import { fmtDate, safe, statusTone } from "@/lib/format";
 import type { User } from "@/types/planoka";
 
-const fieldClass = "h-10 rounded-md border border-line bg-white px-3 text-sm text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/20";
+const fieldClass = "h-10 rounded-md border border-line bg-surface px-3 text-sm text-ink outline-none focus:border-ink/35";
 type UserRole = "USER" | "MODERATOR" | "ADMIN";
 type UserForm = {
   nom: string;

@@ -17,6 +17,14 @@ const tabs: { value: PlanTab; label: string }[] = [
   { value: "TOUS", label: "Tous" },
 ];
 
+const PLAN_STATUS_LABELS: Record<string, string> = {
+  PENDING: "En attente",
+  ACTIVE: "Actif",
+  REJECTED: "Rejeté",
+  ARCHIVED: "Archivé",
+};
+const formatPlanStatus = (status: string) => PLAN_STATUS_LABELS[status] ?? status;
+
 export default function PlansPage() {
   const [tab, setTab] = useState<PlanTab>("PENDING");
   const [page, setPage] = useState(1);
@@ -72,10 +80,10 @@ export default function PlansPage() {
         }
       />
 
-      <section aria-label="Résumé des plans" className="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-5">
+      <section role="tablist" aria-label="Filtrer les plans par statut" className="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-5">
         {tabs.map(({ value, label }) => (
-          <button key={value} type="button" onClick={() => { setTab(value); setPage(1); }}
-            className={`rounded-lg border p-3 text-left transition-colors ${tab === value ? "border-brand bg-primary-container" : "border-line bg-white hover:bg-surface-subtle"}`}>
+          <button key={value} type="button" role="tab" aria-selected={tab === value} onClick={() => { setTab(value); setPage(1); }}
+            className={`rounded-lg border p-3 text-left transition-colors ${tab === value ? "border-brand bg-primary-container" : "border-line bg-surface hover:bg-surface-subtle"}`}>
             <span className="block text-xs text-ink/60">{label}</span>
             <span className="mt-1 block text-xl font-semibold tabular-nums">{counts[value]}</span>
           </button>
@@ -83,15 +91,10 @@ export default function PlansPage() {
       </section>
 
       <Card className="space-y-4">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div role="tablist" aria-label="Filtrer par statut" className="flex gap-2 overflow-x-auto">
-            {tabs.map(({ value, label }) => (
-              <button key={value} role="tab" aria-selected={tab === value} onClick={() => { setTab(value); setPage(1); }}
-                className={`min-h-10 shrink-0 rounded-full px-3.5 text-xs font-medium ${tab === value ? "bg-brand text-primary-foreground" : "border border-line bg-white text-ink/70 hover:bg-surface-muted"}`}>
-                {label}{value !== "TOUS" && <span className="ml-1 tabular-nums">{counts[value]}</span>}
-              </button>
-            ))}
-          </div>
+        <div className="flex items-center justify-between gap-3">
+          <p className="text-xs font-medium text-ink/60">
+            Vue : <span className="text-ink">{tabs.find((item) => item.value === tab)?.label}</span>
+          </p>
           <div className="flex justify-end">
             <Button size="icon" variant="outline" aria-label={gridView ? "Afficher en liste" : "Afficher en grille"} onClick={() => setGridView(!gridView)}>
               {gridView ? <List /> : <Grid2X2 />}
@@ -113,7 +116,7 @@ export default function PlansPage() {
                   <tbody>{rows.map((plan) => (
                     <tr key={plan.id}>
                       <Td><button type="button" onClick={() => setSelected(plan)} className="text-left"><span className="block font-medium text-ink">{plan.titre}</span><span className="mt-0.5 block text-xs text-ink/55">{plan.user?.nom ?? "Utilisateur"} • {plan.ville} • {fmtDate(plan.createdAt)}</span></button></Td>
-                      <Td>{plan.categories?.map((category) => category.nomFr).join(", ") || "—"}</Td><Td><Badge tone={statusTone(plan.status)}>{plan.status}</Badge></Td><Td>{plan.isFeatured ? <Badge tone="orange">Mis en avant</Badge> : "—"}</Td>
+                      <Td>{plan.categories?.map((category) => category.nomFr).join(", ") || "—"}</Td><Td><Badge tone={statusTone(plan.status)}>{formatPlanStatus(plan.status)}</Badge></Td><Td>{plan.isFeatured ? <Badge tone="orange">Mis en avant</Badge> : "—"}</Td>
                       <Td><div className="flex gap-2">
                         {plan.status === "PENDING" && <>
                           <Button size="sm" variant="outline" onClick={() => moderate(plan, "REJECTED")}>Rejeter</Button>
@@ -213,7 +216,7 @@ function PlanCard({ plan, onOpen, onModerate }: {
   onModerate: (plan: Plan, status: "ACTIVE" | "REJECTED") => void;
 }) {
   return (
-    <article className="overflow-hidden rounded-lg border border-line bg-white shadow-sm">
+    <article className="overflow-hidden rounded-lg border border-line bg-surface shadow-sm">
       <button type="button" className="block min-h-20 w-full overflow-hidden bg-surface-muted text-left" onClick={onOpen} aria-label={`Voir le plan ${plan.titre}`}>
         {(() => {
           const thumb =
@@ -233,7 +236,7 @@ function PlanCard({ plan, onOpen, onModerate }: {
       <div className="space-y-3 p-4">
         <div className="flex items-start justify-between gap-2">
           <div><h2 className="text-sm font-semibold">{plan.titre}</h2><p className="mt-1 text-xs text-ink/55">{plan.user?.nom ?? "Utilisateur"} • {plan.ville} • {fmtDate(plan.createdAt)}</p></div>
-          <Badge tone={statusTone(plan.status)}>{plan.status}</Badge>
+          <Badge tone={statusTone(plan.status)}>{formatPlanStatus(plan.status)}</Badge>
         </div>
         <div className="flex gap-2 border-t border-line pt-3">
           <Button size="sm" className="flex-1" variant="outline" onClick={onOpen}>Voir les détails</Button>

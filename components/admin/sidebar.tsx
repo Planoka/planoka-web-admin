@@ -7,11 +7,15 @@ import {
   ChevronLeft,
   ChevronRight,
   Flag,
+  Image as ImageIcon,
   LayoutDashboard,
   LogOut,
   Menu,
+  ScrollText,
   Settings,
   ShieldAlert,
+  ShieldCheck,
+  Tags,
   Users,
   X,
 } from "lucide-react";
@@ -26,7 +30,11 @@ const MENU = [
   { href: "/users", icon: Users, label: "Utilisateurs" },
   { href: "/plans", icon: ShieldAlert, label: "Plans (modération)" },
   { href: "/reports", icon: Flag, label: "Signalements" },
+  { href: "/medias", icon: ImageIcon, label: "Médias" },
+  { href: "/categories", icon: Tags, label: "Catégories" },
   { href: "/analytics", icon: BarChart3, label: "Statistiques & Sessions" },
+  { href: "/admins", icon: ShieldCheck, label: "Administrateurs" },
+  { href: "/logs", icon: ScrollText, label: "Journaux" },
 ] as const;
 
 export function Sidebar({ open, onClose, collapsed, onToggleCollapse }: {
@@ -39,7 +47,7 @@ export function Sidebar({ open, onClose, collapsed, onToggleCollapse }: {
   const router = useRouter();
   const { data: profile } = useMe();
   const reports = useReports();
-  const pendingReports = reports.data?.data.filter((report) => report.statut === "EN_ATTENTE").length ?? 0;
+  const pendingReports = reports.data?.data.filter((report) => report.statut === "PENDING").length ?? 0;
   const logout = () => {
     clearSession();
     router.replace("/login");
@@ -58,7 +66,7 @@ export function Sidebar({ open, onClose, collapsed, onToggleCollapse }: {
       />
       <aside
         className={cn(
-          "fixed inset-y-0 left-0 z-40 flex w-[248px] -translate-x-full shrink-0 flex-col border-r border-line bg-white transition-[width,transform] duration-200 md:static md:w-[68px] md:translate-x-0 md:shadow-none",
+          "fixed inset-y-0 left-0 z-40 flex w-[248px] -translate-x-full shrink-0 flex-col border-r border-line bg-surface transition-[width,transform] duration-200 md:static md:w-[68px] md:translate-x-0 md:shadow-none",
           open && "translate-x-0 shadow-xl",
           collapsed ? "lg:w-[68px]" : "lg:w-[248px]",
         )}
@@ -137,7 +145,7 @@ export function MobileNavigation({ onMore }: { onMore: () => void }) {
   const pathname = usePathname();
   const items = MENU.slice(0, 4);
   return (
-    <nav aria-label="Navigation mobile" className="fixed inset-x-0 bottom-0 z-20 grid h-[68px] grid-cols-5 border-t border-line bg-white px-1 pb-[env(safe-area-inset-bottom)] md:hidden">
+    <nav aria-label="Navigation mobile" className="fixed inset-x-0 bottom-0 z-20 grid h-[68px] grid-cols-5 border-t border-line bg-surface px-1 pb-[env(safe-area-inset-bottom)] md:hidden">
       {items.map(({ href, icon: Icon, label }) => {
         const active = pathname.startsWith(href);
         return (

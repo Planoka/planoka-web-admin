@@ -24,9 +24,18 @@ import {
 import { useActiveSessions, useAdminPlans, useDailySessions, useGeoSessions, usePlanCounts, useReports, useStats, useUsers } from "@/hooks/use-api";
 import { Badge, Card, DataState, PageHeader, StatCard, Table, Td, Th } from "@/components/admin/ui";
 import { fmtDate, statusTone } from "@/lib/format";
-import { normalizeActiveSessions, normalizeDailySessions, normalizeGeoSessions } from "@/lib/api/statistics";
+import { normalizeActiveSessions, normalizeDailySessions, normalizeGeoSessions, padDailySessions7Days } from "@/lib/api/statistics";
 
 const numberFormat = new Intl.NumberFormat("fr-FR");
+const STATUS_LABELS: Record<string, string> = {
+  PENDING: "En attente",
+  ACTIVE: "Actif",
+  REJECTED: "Rejeté",
+  ARCHIVED: "Archivé",
+  RESOLVED: "Résolu",
+  DISMISSED: "Écarté",
+};
+const formatStatus = (value: string) => STATUS_LABELS[value] ?? value;
 
 export default function DashboardPage() {
   const today = new Intl.DateTimeFormat("fr-FR", {
@@ -44,7 +53,7 @@ export default function DashboardPage() {
   const geo = useGeoSessions();
   const active = useActiveSessions();
 
-  const sessions = useMemo(() => normalizeDailySessions(daily.data), [daily.data]);
+  const sessions = useMemo(() => padDailySessions7Days(normalizeDailySessions(daily.data)), [daily.data]);
   const cities = useMemo(() => normalizeGeoSessions(geo.data), [geo.data]);
   const activeUsers = useMemo(() => normalizeActiveSessions(active.data), [active.data]);
   const pendingPlans = plans.data?.data ?? [];
@@ -63,7 +72,7 @@ export default function DashboardPage() {
         subtitle={`${today} • Activité en direct de la communauté Planoka`}
         action={
           <div className="flex flex-wrap gap-2">
-            <Link href="/reports" className="inline-flex h-9 items-center gap-2 rounded-md border border-line bg-white px-3 text-xs font-medium transition-colors hover:bg-surface-muted"><Flag size={16} />Voir les signalements</Link>
+            <Link href="/reports" className="inline-flex h-9 items-center gap-2 rounded-md border border-line bg-surface px-3 text-xs font-medium transition-colors hover:bg-surface-muted"><Flag size={16} />Voir les signalements</Link>
             <Link href="/users" className="inline-flex h-9 items-center gap-2 rounded-md bg-brand px-3 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary-hover"><Users size={16} />Gérer les utilisateurs</Link>
           </div>
         }
@@ -97,7 +106,7 @@ export default function DashboardPage() {
                   <XAxis dataKey="date" tick={{ fill: "var(--muted-foreground)", fontSize: 11 }} tickLine={false} axisLine={false} minTickGap={24} />
                   <YAxis tick={{ fill: "var(--muted-foreground)", fontSize: 11 }} tickLine={false} axisLine={false} />
                   <Tooltip contentStyle={{ background: "var(--surface)", borderColor: "var(--border)", borderRadius: 8, fontSize: 12 }} />
-                  <Line type="monotone" dataKey="sessions" name="Utilisateurs actifs" stroke="var(--brand)" strokeWidth={2.5} dot={false} activeDot={{ r: 4 }} />
+                  <Line type="monotone" dataKey="sessions" name="Utilisateurs actifs" stroke="var(--brand)" strokeWidth={2.5} dot={{ r: 3, fill: "var(--brand)" }} activeDot={{ r: 5 }} />
                 </LineChart>
               </ResponsiveContainer>
             </div>
@@ -140,7 +149,7 @@ export default function DashboardPage() {
             <Table>
               <thead><tr><Th>Plan</Th><Th>Auteur</Th><Th>Ville</Th><Th>Statut</Th></tr></thead>
               <tbody>{pendingPlans.slice(0, 4).map((plan) => (
-                <tr key={plan.id}><Td className="font-medium">{plan.titre}</Td><Td>{plan.user?.nom ?? "—"}</Td><Td>{plan.ville || "—"}</Td><Td><Badge tone={statusTone(plan.status)}>{plan.status}</Badge></Td></tr>
+                <tr key={plan.id}><Td className="font-medium">{plan.titre}</Td><Td>{plan.user?.nom ?? "—"}</Td><Td>{plan.ville || "—"}</Td><Td><Badge tone={statusTone(plan.status)}>{formatStatus(plan.status)}</Badge></Td></tr>
               ))}</tbody>
             </Table>
           </DataState>
@@ -155,7 +164,7 @@ export default function DashboardPage() {
             <Table>
               <thead><tr><Th>Cible &amp; motif</Th><Th>Statut</Th><Th>Créé le</Th></tr></thead>
               <tbody>{pendingReports.slice(0, 4).map((report) => (
-                <tr key={report.id}><Td><p className="font-medium">{report.raison}</p><p className="mt-0.5 text-xs text-ink/55">{report.plan?.titre ?? "Plan"}</p></Td><Td><Badge tone={statusTone(report.statut)}>{report.statut}</Badge></Td><Td>{fmtDate(report.createdAt)}</Td></tr>
+                <tr key={report.id}><Td><p className="font-medium">{report.raison}</p><p className="mt-0.5 text-xs text-ink/55">{report.plan?.titre ?? "Plan"}</p></Td><Td><Badge tone={statusTone(report.statut)}>{formatStatus(report.statut)}</Badge></Td><Td>{fmtDate(report.createdAt)}</Td></tr>
               ))}</tbody>
             </Table>
           </DataState>

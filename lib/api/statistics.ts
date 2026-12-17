@@ -36,6 +36,16 @@ export function normalizeDailySessions(value: unknown) {
   });
 }
 
+export function padDailySessions7Days(rows: Array<{ date: string; sessions: number }>) {
+  const byDate = new Map(rows.map((row) => [row.date.slice(0, 10), row.sessions]));
+  const result: Array<{ date: string; sessions: number }> = [];
+  for (let offset = 6; offset >= 0; offset--) {
+    const key = new Date(Date.now() - offset * 86400 * 1000).toISOString().slice(0, 10);
+    result.push({ date: key, sessions: byDate.get(key) ?? 0 });
+  }
+  return result;
+}
+
 export function normalizeGeoSessions(value: unknown) {
   return findRows(value).flatMap((item) => {
     if (!isRecord(item)) return [];

@@ -17,6 +17,8 @@ export const endpoints = {
   plan: (id: string) => `/plans/${encodeURIComponent(id)}`,
   publicPlan: (id: string) => `/public/plans/${encodeURIComponent(id)}`,
   reports: "/reports",
+  report: (id: string) => `/reports/${encodeURIComponent(id)}`,
+  logs: "/logs",
 
   categories: "/categories",
   upload: "/upload",

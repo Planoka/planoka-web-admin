@@ -6,6 +6,7 @@ import useSWR, { mutate } from "swr";
 import { api, apiRaw, fetcher } from "@/lib/api";
 import { endpoints } from "@/lib/endpoints";
 import type {
+  AdminAuditLog,
   Category,
   DashboardStats,
   FeedConfigurationPayload,
@@ -92,7 +93,9 @@ export function normalizeStats(raw: unknown): Partial<DashboardStats> {
     totalComments: find(f, [/^(total)?comments?(count|total)?$/]),
     activePlans: find(f, [/(active|actifs?).*plans?|plans?.*(active|actifs?)/]),
     expiredPlans: find(f, [/(expired|expires?|archived|archives?).*plans?|plans?.*(expired|expires?|archived|archives?)/]),
-    pendingReports: find(f, [/(pending|attente).*(reports?|signalements?)|(reports?|signalements?).*(pending|attente)/, /^(reports?|signalements?)(count|total)?$/]),
+    pendingReports: find(f, [/(pending|attente).*(reports?|signalements?)|(reports?|signalements?).*(pending|attente)/]),
+    avgWatchMs: find(f, [/^avgwatchms$/, /watchms|avgwatch/]),
+    retentionRate: find(f, [/^retentionrate$/, /retention/]),
   };
 }
 export function useStats() {
@@ -247,6 +250,8 @@ const reportsFetcher = async (path: string) => {
   return { ...response, data: response.data.map(normalizeReport) };
 };
 export const useReports = () => useSWR(endpoints.reports, reportsFetcher);
+export const useAdminLogs = (limit = 50) =>
+  useSWR(withQuery(endpoints.logs, { limit }), (path: string) => fetcher<AdminAuditLog[]>(path));
 export const useCategories = () =>
   useSWR(endpoints.categories, async (path) => {
     const response = await pageFetcher<unknown>(path);
@@ -322,6 +327,12 @@ export const actions = {
     await refresh(endpoints.plans);
     await mutate("admin-plan-counts");
     await mutate(endpoints.publicPlan(id));
+  },
+  updateReport: async (id: string, data: { status: "PENDING" | "RESOLVED" | "DISMISSED"; rejectPlan?: boolean }) => {
+    await api(endpoints.report(id), { method: "PATCH", body: data });
+    await refresh(endpoints.reports);
+    await refresh(endpoints.plans);
+    await mutate("admin-plan-counts");
   },
   updateFeedConfig: async (settings: FeedConfigurationPayload["settings"]) => {
     const updated = await api<FeedConfigurationPayload>(endpoints.feedConfig, {

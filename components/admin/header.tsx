@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
-import { Bell, ChevronDown, Command, Moon, Search, Sun, X } from "lucide-react";
+import { Bell, Command, Moon, Search, Sun, X } from "lucide-react";
 import { Avatar } from "@/components/admin/ui";
 import { Logo } from "@/components/admin/logo";
 import { useMe, useReports } from "@/hooks/use-api";
@@ -16,7 +16,11 @@ const ROUTES = [
   { href: "/users", label: "Utilisateurs" },
   { href: "/plans", label: "Plans (modération)" },
   { href: "/reports", label: "Signalements" },
+  { href: "/medias", label: "Médias" },
+  { href: "/categories", label: "Catégories" },
   { href: "/analytics", label: "Statistiques & Sessions" },
+  { href: "/admins", label: "Administrateurs" },
+  { href: "/logs", label: "Journaux" },
   { href: "/parametres", label: "Paramètres" },
 ];
 
@@ -30,7 +34,7 @@ export function Header() {
   const { data: me } = useMe();
   const reports = useReports();
   const currentPage = ROUTES.find((route) => pathname.startsWith(route.href))?.label ?? "Administration";
-  const pendingCount = reports.data?.data.filter((report) => report.statut === "EN_ATTENTE").length ?? 0;
+  const pendingCount = reports.data?.data.filter((report) => report.statut === "PENDING").length ?? 0;
   const filteredRoutes = useMemo(
     () => ROUTES.filter((route) => route.label.toLocaleLowerCase("fr").includes(query.toLocaleLowerCase("fr"))),
     [query],
@@ -52,7 +56,7 @@ export function Header() {
 
   return (
     <>
-      <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center justify-between gap-3 border-b border-line bg-white px-4 sm:h-[60px] sm:px-6">
+      <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center justify-between gap-3 border-b border-line bg-surface px-4 sm:h-[60px] sm:px-6">
         <div className="flex min-w-0 items-center gap-3">
           <Link href="/dashboard" className="flex items-center gap-2 md:hidden">
             <Logo size={32} withText={false} />
@@ -74,7 +78,7 @@ export function Header() {
             className="hidden h-9 w-64 items-center justify-between rounded border border-line bg-surface-subtle px-3 text-xs text-ink/55 transition-colors hover:border-ink/30 md:flex"
           >
             <span className="flex items-center gap-2"><Search size={16} />Rechercher…</span>
-            <kbd className="rounded border border-line bg-white px-1.5 py-0.5 font-mono text-[10px]">⌘K</kbd>
+            <kbd className="rounded border border-line bg-surface px-1.5 py-0.5 font-mono text-[10px]">⌘K</kbd>
           </button>
           <button type="button" aria-label="Rechercher" onClick={() => setPaletteOpen(true)} className="flex size-11 items-center justify-center rounded text-ink/70 hover:bg-surface-muted md:hidden">
             <Search size={20} />
@@ -98,7 +102,6 @@ export function Header() {
           <Link href="/parametres" aria-label="Ouvrir les paramètres du compte" className="hidden items-center gap-2 rounded-full py-1 pl-1 pr-2 transition-colors hover:bg-surface-muted sm:flex">
             <Avatar nom={me?.nom ?? "Admin"} url={me?.avatarUrl} />
             <span className="hidden max-w-36 truncate text-xs font-medium xl:block">{me?.nom ?? "Administrateur"}</span>
-            <ChevronDown size={15} className="text-ink/50" />
           </Link>
         </div>
       </header>
@@ -109,7 +112,7 @@ export function Header() {
             role="dialog"
             aria-modal="true"
             aria-label="Recherche et navigation"
-            className="w-full max-w-xl overflow-hidden rounded-lg border border-line bg-white shadow-2xl"
+            className="w-full max-w-xl overflow-hidden rounded-lg border border-line bg-surface shadow-2xl"
             onClick={(event) => event.stopPropagation()}
           >
             <div className="flex items-center gap-3 border-b border-line px-4">
@@ -118,7 +121,7 @@ export function Header() {
                 autoFocus
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
-                placeholder="Rechercher une page ou des utilisateurs…"
+                placeholder="Rechercher une page de l’administration…"
                 className="h-14 min-w-0 flex-1 border-0 bg-transparent text-sm outline-none focus:ring-0"
               />
               <button type="button" onClick={() => setPaletteOpen(false)} aria-label="Fermer la recherche" className="rounded p-1.5 text-ink/50 hover:bg-surface-muted"><X size={17} /></button>

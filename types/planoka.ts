@@ -62,6 +62,17 @@ export interface Paginated<T> { data: T[]; total: number; page: number; limit: n
 export interface DashboardStats {
   totalUsers: number; activePlans: number; expiredPlans: number; pendingReports: number;
   totalPlans: number; totalReports: number; totalBoosts: number; totalComments: number;
+  avgWatchMs?: number; retentionRate?: number;
+}
+export interface AdminAuditLog {
+  id: string;
+  action: string;
+  targetType: string;
+  targetId?: string;
+  details?: string;
+  adminId?: string;
+  adminEmail?: string;
+  createdAt: string;
 }
 export interface FeedConfigurationPayload {
   version: number;

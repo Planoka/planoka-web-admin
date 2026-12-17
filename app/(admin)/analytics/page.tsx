@@ -11,29 +11,24 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { useActiveSessions, useDailySessions, useGeoSessions } from "@/hooks/use-api";
+import { useActiveSessions, useDailySessions, useGeoSessions, useStats } from "@/hooks/use-api";
 import { Avatar, Card, DataState, PageHeader, Table, Td, Th } from "@/components/admin/ui";
-import { normalizeActiveSessions, normalizeDailySessions, normalizeGeoSessions } from "@/lib/api/statistics";
+import { normalizeActiveSessions, normalizeDailySessions, normalizeGeoSessions, padDailySessions7Days } from "@/lib/api/statistics";
 
 const formatNumber = new Intl.NumberFormat("fr-FR");
 
 export default function AnalyticsPage() {
   const period = 7;
+  const { stats } = useStats();
   const dailyQuery = useDailySessions();
   const geoQuery = useGeoSessions();
   const activeQuery = useActiveSessions();
   const daily = useMemo(() => normalizeDailySessions(dailyQuery.data), [dailyQuery.data]);
   const geo = useMemo(() => normalizeGeoSessions(geoQuery.data), [geoQuery.data]);
   const active = useMemo(() => normalizeActiveSessions(activeQuery.data), [activeQuery.data]);
-  const periodData = useMemo(() => {
-    const earliest = new Date();
-    earliest.setDate(earliest.getDate() - period);
-    return daily.filter((item) => {
-      const date = new Date(item.date);
-      return Number.isNaN(date.getTime()) || date >= earliest;
-    });
-  }, [daily, period]);
+  const periodData = useMemo(() => padDailySessions7Days(daily), [daily]);
   const sessionTotal = periodData.reduce((total, item) => total + item.sessions, 0);
+  const avgDurationSec = stats.avgWatchMs !== undefined ? Math.round(stats.avgWatchMs / 1000) : undefined;
 
   const exportCsv = () => {
     const rows = [
@@ -57,7 +52,7 @@ export default function AnalyticsPage() {
         action={
           <div className="flex flex-wrap gap-2">
             <button type="button" onClick={exportCsv} disabled={!periodData.length}
-              className="inline-flex min-h-9 items-center gap-2 rounded-md border border-line bg-white px-3 text-xs font-medium transition-colors hover:bg-surface-muted disabled:opacity-50">
+              className="inline-flex min-h-9 items-center gap-2 rounded-md border border-line bg-surface px-3 text-xs font-medium transition-colors hover:bg-surface-muted disabled:opacity-50">
               <Download size={16} />Exporter CSV
             </button>
           </div>
@@ -67,8 +62,8 @@ export default function AnalyticsPage() {
       <section aria-label="Indicateurs de sessions" className="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
         <Metric icon={Activity} label={`Utilisateurs actifs/jour cumulés (${period}j)`} value={sessionTotal} />
         <Metric icon={Users} label="Utilisateurs actifs (10 min)" value={active.length} />
-        <Metric icon={Timer} label="Durée moyenne" value={undefined} suffix="—" />
-        <Metric icon={Activity} label="Taux de rétention" value={undefined} suffix="—" />
+        <Metric icon={Timer} label="Durée moyenne (Reels)" value={avgDurationSec} suffix={avgDurationSec !== undefined ? `${avgDurationSec} s` : "—"} />
+        <Metric icon={Activity} label="Taux de rétention (7j)" value={stats.retentionRate} suffix={stats.retentionRate !== undefined ? `${stats.retentionRate} %` : "—"} />
       </section>
 
       <section className="grid gap-4 xl:grid-cols-[minmax(0,1.65fr)_minmax(300px,1fr)]">
@@ -85,7 +80,7 @@ export default function AnalyticsPage() {
                   <XAxis dataKey="date" tick={{ fill: "var(--muted-foreground)", fontSize: 11 }} tickLine={false} axisLine={false} minTickGap={25} />
                   <YAxis tick={{ fill: "var(--muted-foreground)", fontSize: 11 }} tickLine={false} axisLine={false} />
                   <Tooltip contentStyle={{ background: "var(--surface)", borderColor: "var(--border)", borderRadius: 8, fontSize: 12 }} />
-                  <Line type="monotone" dataKey="sessions" name="Utilisateurs actifs" stroke="var(--brand)" strokeWidth={2.5} dot={false} activeDot={{ r: 4 }} />
+                  <Line type="monotone" dataKey="sessions" name="Utilisateurs actifs" stroke="var(--brand)" strokeWidth={2.5} dot={{ r: 3, fill: "var(--brand)" }} activeDot={{ r: 5 }} />
                 </LineChart>
               </ResponsiveContainer>
             </div>
@@ -157,7 +152,7 @@ function Metric({ icon: Icon, label, value, suffix }: {
   return (
     <Card className="p-4">
       <div className="flex items-center justify-between gap-2"><p className="text-xs text-ink/55">{label}</p><Icon size={16} className="text-ink/50" /></div>
-      <p className="mt-3 text-2xl font-semibold tabular-nums">{value === undefined ? suffix ?? "—" : formatNumber.format(value)}</p>
+      <p className="mt-3 text-2xl font-semibold tabular-nums">{suffix ?? (value === undefined ? "—" : formatNumber.format(value))}</p>
     </Card>
   );
 }
