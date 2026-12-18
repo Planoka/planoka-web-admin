@@ -42,6 +42,7 @@ export interface Category {
 }
 export interface Plan {
   id: string; userId: string; titre: string; description: string; ville: string;
+  budget?: string | null; whatsapp?: string | null;
   latitude: number | null; longitude: number | null; locationSource: string;
   images: string[] | null; videoUrl: string | null;
   media?: PlanMediaItem[];

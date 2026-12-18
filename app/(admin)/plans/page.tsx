@@ -202,6 +202,8 @@ export default function PlansPage() {
               <div className="grid gap-3 rounded-lg border border-line p-4 text-sm sm:grid-cols-2">
                 <Detail label="Catégories" value={selectedPlan.categories?.map((category) => category.nomFr).join(", ") || "—"} />
                 <Detail label="Ville" value={selectedPlan.ville || "—"} />
+                <Detail label="Budget" value={selectedPlan.budget || "—"} />
+                <Detail label="WhatsApp" value={selectedPlan.whatsapp || "—"} />
                 <Detail label="Créé le" value={fmtDate(selectedPlan.createdAt)} />
                 <Detail label="Source du lieu" value={selectedPlan.locationSource || "—"} />
                 <Detail label="Favoris" value={selectedPlan._count?.favorites} />
