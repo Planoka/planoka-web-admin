@@ -36,6 +36,11 @@ yarn-error.log*
 # vercel
 .vercel
 
+# exported API collections / docs
+*documentation*.html
+*.bruno*
+*.yml.local
+
 # typescript
 *.tsbuildinfo
 next-env.d.ts
