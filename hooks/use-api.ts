@@ -374,5 +374,16 @@ export const actions = {
     await mutate(endpoints.feedConfig, updated, false);
     return updated;
   },
+  updateMe: async (data: { nom?: string; ville?: string; langue?: "fr" | "en" }) => {
+    const updated = await api<User>(endpoints.me, { method: "PATCH", body: data });
+    await mutate(endpoints.me, updated, false);
+    return updated;
+  },
+  changePassword: async (data: { currentPassword: string; newPassword: string }) =>
+    api<{ success: boolean; message: string }>(endpoints.mePassword, { method: "PATCH", body: data }),
+  cleanupEvents: async () =>
+    api<{ success: boolean; deletedCount: number; retentionDays: number }>(endpoints.cleanupEvents, {
+      method: "DELETE",
+    }),
   refreshFeed: async () => api<{ success: boolean; message: string }>(endpoints.refreshFeed, { method: "POST" }),
 };

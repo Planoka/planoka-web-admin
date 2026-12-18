@@ -4,6 +4,7 @@
 export const endpoints = {
   login: "/login",
   me: "/me",
+  mePassword: "/me/password",
   stats: "/stats",
   dailySessions: "/stats/sessions/daily",
   geoSessions: "/stats/sessions/geo",
@@ -25,4 +26,5 @@ export const endpoints = {
   upload: "/upload",
   deleteMedia: "/upload/delete",
   refreshFeed: "/feed/refresh",
+  cleanupEvents: "/events/cleanup",
 } as const;
